@@ -23,7 +23,7 @@ const APP_FILE = process.env.APP_FILE || path.join(ROOT, 'app.html');
 
 /* ---------------- store ---------------- */
 
-const empty = () => ({ captains: {}, rides: {}, suggestions: {}, lines: {}, seq: 0 });
+const empty = () => ({ captains: {}, rides: {}, suggestions: {}, lines: {}, photos: {}, seq: 0 });
 let db = empty();
 
 /* Two backends behind the same calls:
@@ -38,7 +38,7 @@ let writeChain = Promise.resolve();
 
 function normalize(doc) {
   const d = doc && typeof doc === 'object' ? doc : empty();
-  for (const k of ['captains', 'rides', 'suggestions', 'lines']) if (!d[k]) d[k] = {};
+  for (const k of ['captains', 'rides', 'suggestions', 'lines', 'photos']) if (!d[k]) d[k] = {};
   if (!d.seq) d.seq = 0;
   return d;
 }
@@ -47,14 +47,16 @@ function load() {
   catch { db = empty(); }
 }
 async function initStore() {
-  if (!DATABASE_URL) { load(); console.log('store: file ' + DB_FILE); return; }
+  if (!DATABASE_URL) { load(); await migratePhotos(); console.log('store: file ' + DB_FILE); return; }
   const { default: pg } = await import('pg');
   const local = /localhost|127\.0\.0\.1/.test(DATABASE_URL);
   pool = new pg.Pool({ connectionString: DATABASE_URL, ssl: local ? false : { rejectUnauthorized: false }, max: 4 });
   await pool.query('create table if not exists taqtaq_store (id text primary key, doc jsonb not null, updated_at timestamptz not null default now())');
+  await pool.query('create table if not exists taqtaq_photo (captain_id text not null, kind text not null, data text not null, created_at timestamptz not null default now(), primary key (captain_id, kind))');
   const r = await pool.query("select doc from taqtaq_store where id = 'db'");
   db = normalize(r.rows.length ? r.rows[0].doc : null);
   if (!r.rows.length) save();
+  await migratePhotos();
   console.log('store: postgres');
 }
 function save() {
@@ -81,6 +83,49 @@ function nextId(prefix) {
   db.seq = (db.seq || 0) + 1;
   return prefix + '-' + String(db.seq).padStart(4, '0');
 }
+/* ---------------- صور الكابتن: برّه مستند الطلب ----------------
+   الصور كانت متخزنة جوه المستند، والمستند بيتكتب كله مع أي تغيير
+   (يعني مع كل خطوة في أي مشوار). دلوقتي كل صورة ليها صف لوحدها،
+   والمستند فضل صغير، والحفظ بقى سريع. */
+async function savePhotos(captainId, photos) {
+  for (const kind of Object.keys(photos)) {
+    const data = photos[kind];
+    if (!data) continue;
+    if (pool) {
+      await pool.query(
+        'insert into taqtaq_photo (captain_id, kind, data) values ($1, $2, $3) on conflict (captain_id, kind) do update set data = $3',
+        [captainId, kind, data]
+      );
+    } else {
+      db.photos[captainId + ':' + kind] = data;
+    }
+  }
+  if (!pool) save();
+}
+async function getPhoto(captainId, kind) {
+  if (pool) {
+    const r = await pool.query('select data from taqtaq_photo where captain_id = $1 and kind = $2', [captainId, kind]);
+    return r.rows.length ? r.rows[0].data : null;
+  }
+  return db.photos[captainId + ':' + kind] || null;
+}
+/* أي كابتن قديم لسه بصور جوه المستند: ننقلهم مرة واحدة عند التشغيل. */
+async function migratePhotos() {
+  let moved = 0;
+  for (const c of Object.values(db.captains)) {
+    const photos = {};
+    if (c.idPhoto) { photos.id = c.idPhoto; delete c.idPhoto; }
+    if (c.platePhoto) { photos.plate = c.platePhoto; delete c.platePhoto; }
+    if (Object.keys(photos).length) {
+      await savePhotos(c.id, photos);
+      c.hasIdPhoto = !!photos.id || !!c.hasIdPhoto;
+      c.hasPlatePhoto = !!photos.plate || !!c.hasPlatePhoto;
+      moved++;
+    }
+  }
+  if (moved) { save(); console.log('photos moved out of the document:', moved); }
+}
+
 const token = () => crypto.randomBytes(18).toString('base64url');
 const now = () => new Date().toISOString();
 
@@ -248,7 +293,7 @@ function haversineKm(aLat, aLon, bLat, bLon) {
   return 2 * R * Math.asin(Math.sqrt(x));
 }
 
-function createCaptain({ name, phone, plate, zone, corridor, idPhoto, platePhoto }) {
+async function createCaptain({ name, phone, plate, zone, corridor, idPhoto, platePhoto }) {
   name = String(name || '').trim();
   phone = normPhone(phone);
   plate = String(plate || '').trim();
@@ -268,12 +313,13 @@ function createCaptain({ name, phone, plate, zone, corridor, idPhoto, platePhoto
     token: token(),
     online: true,
     status: 'pending',
-    idPhoto: idImg,
-    platePhoto: plateImg,
+    hasIdPhoto: !!idImg,
+    hasPlatePhoto: !!plateImg,
     createdAt: now(),
   };
   db.captains[id] = c;
   save();
+  await savePhotos(id, { id: idImg, plate: plateImg });
   return { captain: c, token: c.token, created: true };
 }
 
@@ -341,8 +387,16 @@ const server = http.createServer(async (req, res) => {
   try {
     if (p === '/api/health') return json(res, 200, { ok: true, at: now(), store: pool ? 'postgres' : 'file', rides: Object.keys(db.rides).length, captains: Object.keys(db.captains).length });
 
+    /* عدد الكباتن المستنيين موافقة: رقم بس، من غير أي اسم أو رقم أو صورة.
+       للقراية العامة (تنبيه بيقرا من غير هيدرز)، ومفيش أي كتابة عليه. */
+    if (p === '/api/captains/pending/count') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'method' });
+      const n = Object.values(db.captains).filter((c) => (c.status || 'approved') === 'pending').length;
+      return json(res, 200, { pending: n });
+    }
+
     if (p === '/api/captains' && req.method === 'POST') {
-      const r = createCaptain(await body(req));
+      const r = await createCaptain(await body(req));
       await flush();
       return json(res, 201, { captain: { id: r.captain.id, name: r.captain.name, plate: r.captain.plate, zone: r.captain.zone, rating: r.captain.rating, status: r.captain.status || 'approved' }, token: r.token, created: r.created });
     }
@@ -352,7 +406,7 @@ const server = http.createServer(async (req, res) => {
       if (adminOk(req, url)) {
         const list = all.map((c) => ({
           id: c.id, name: c.name, phone: c.phone, plate: c.plate, zone: c.zone, corridor: c.corridor || '',
-          rating: c.rating, status: c.status || 'approved', hasId: !!c.idPhoto, hasPlate: !!c.platePhoto, createdAt: c.createdAt,
+          rating: c.rating, status: c.status || 'approved', hasId: !!(c.hasIdPhoto || c.idPhoto), hasPlate: !!(c.hasPlatePhoto || c.platePhoto), createdAt: c.createdAt,
         })).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
         return json(res, 200, { captains: list });
       }
@@ -367,9 +421,10 @@ const server = http.createServer(async (req, res) => {
       if (!cap) return json(res, 404, { error: 'مفيش كابتن بالرقم ده' });
       if (cm[2] === 'photo') {
         if (!adminOk(req, url)) return json(res, 401, { error: 'مش مصرح' });
-        const kind = url.searchParams.get('kind') === 'plate' ? 'platePhoto' : 'idPhoto';
-        if (!cap[kind]) return json(res, 404, { error: 'مفيش صورة' });
-        return json(res, 200, { data: cap[kind] });
+        const kind = url.searchParams.get('kind') === 'plate' ? 'plate' : 'id';
+        const data = await getPhoto(cap.id, kind);
+        if (!data) return json(res, 404, { error: 'مفيش صورة' });
+        return json(res, 200, { data });
       }
       if (req.method !== 'POST') return json(res, 405, { error: 'method' });
       const b = await body(req);

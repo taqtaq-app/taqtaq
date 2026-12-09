@@ -4104,6 +4104,11 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     });
   }
 
+  function adminMaybeLoad() {
+    var g = sgState();
+    if (g.token && g.list === null && !g.loading) adminLoad();
+  }
+
   function adminCapDecide(id, action) {
     var g = sgState();
     g.adminErr = '';
@@ -4190,7 +4195,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     };
     return '<div class="scr">' + topbar('لوحة المراجعة') +
       '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
-      '<div class="h1">الكباتن المستنيين</div>' +
+      '<div class="h1">الكباتن المستنيين' + (capPend.length ? ' (' + capPend.length + ')' : '') + '</div>' +
+      (capPend.length ? '<div class="note mt8" style="font-weight:800">' + capPend.length + (capPend.length === 1 ? ' كابتن مستني موافقتك' : ' كباتن مستنيين موافقتك') + '</div>' : '') +
       '<div class="muted">شوف صور البطاقة واللوحة، وبعدين وافق أو ارفض. الكابتن مش بيقدر يستقبل طلبات قبل موافقتك.</div>' +
       (g.caps === undefined ? '<div class="muted mt12">حمّل البيانات عشان تشوف الكباتن.</div>'
         : (capPend.length ? capPend.map(capCard).join('') : '<div class="muted mt12">مفيش كباتن مستنيين موافقة.</div>')) +
@@ -4236,7 +4242,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (act === 'lnStop') { S.line.stop = parseInt(v, 10) || 0; go('lineConfirm'); return; }
     if (act === 'station') { go('station'); return; }
     if (act === 'mapTarget') { S.mapTarget = v === 'pickup' ? 'pickup' : 'dest'; render(); return; }
-    if (act === 'openAdmin') { location.hash = '#admin'; go('admin'); return; }
+    if (act === 'openAdmin') { location.hash = '#admin'; go('admin'); adminMaybeLoad(); return; }
     if (act === 'lnWait') { go('lineWait'); return; }
     if (act === 'capCorr') { S.capCorr = v || null; render(); return; }
     if (act === 'lnAsk' && API.on) {
@@ -4916,9 +4922,9 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       S.screen = 'capLive'; render();
       if (S.capS.token) captainLive();
     }
-    if (/^#admin/.test(location.hash) || /[?&]admin=1/.test(location.search)) { S.screen = 'admin'; render(); }
+    if (/^#admin/.test(location.hash) || /[?&]admin=1/.test(location.search)) { S.screen = 'admin'; render(); adminMaybeLoad(); }
     window.addEventListener('hashchange', function () {
-      if (/^#admin/.test(location.hash)) { go('admin'); }
+      if (/^#admin/.test(location.hash)) { go('admin'); adminMaybeLoad(); }
       if (/^#captain/.test(location.hash)) { go('capLive'); if (S.capS.token) captainLive(); }
     });
     refreshGeo();
