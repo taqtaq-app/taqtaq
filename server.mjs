@@ -143,6 +143,28 @@ function sseSend(c, event, data) {
 function broadcast(event, data, filter) {
   for (const c of [...clients]) if (!filter || filter(c)) sseSend(c, event, data);
 }
+/* الكباتن المتوصلين دلوقتي على الخط ده: شاشة الكابتن مفتوحة على السيرفر
+   (SSE) وحسابه متوافق عليه. الرقم ده هو اللي بيقول للراكب إذا فيه حد
+   فعلاً على الخط ولا مفيش. */
+function onlineCaptains(corridor) {
+  const seen = new Set();
+  for (const c of clients) {
+    if (c.role !== 'captain' || !c.captainId) continue;
+    const cap = db.captains[c.captainId];
+    if (!cap || (cap.status || 'approved') !== 'approved') continue;
+    if (corridor && cap.corridor && cap.corridor !== corridor) continue;
+    seen.add(cap.id);
+  }
+  return seen.size;
+}
+/* كابتن فتح أو قفل شاشته: نبلّغ الركاب المستنيين على الخط عشان شاشتهم تتحدث */
+function notifyWaiting() {
+  for (const r of Object.values(db.rides)) {
+    if (r.status !== 'requested') continue;
+    broadcast('ride.updated', publicRide(r), (c) => c.role === 'rider' && c.rideId === r.id);
+  }
+}
+
 function publicRide(r) {
   return {
     id: r.id,
@@ -156,8 +178,18 @@ function publicRide(r) {
     option: r.option,
     riderName: r.riderName,
     captain: r.captainId && db.captains[r.captainId]
-      ? { id: r.captainId, name: db.captains[r.captainId].name, plate: db.captains[r.captainId].plate, rating: db.captains[r.captainId].rating }
+      ? {
+          id: r.captainId,
+          name: db.captains[r.captainId].name,
+          plate: db.captains[r.captainId].plate,
+          rating: db.captains[r.captainId].rating,
+          phone: db.captains[r.captainId].phone || '',
+        }
       : null,
+    /* عدد الكباتن المتوصلين على الخط دلوقتي */
+    online: onlineCaptains(r.corridor),
+    /* رقم الراكب بيتبعت بس بعد ما الكابتن يقبل المشوار */
+    riderPhone: r.captainId ? (r.riderPhone || '') : '',
     etaMin: r.etaMin || null,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
@@ -550,6 +582,7 @@ const server = http.createServer(async (req, res) => {
         captainId: capMe ? capMe.id : null
       };
       clients.add(c);
+      if (role === 'captain' && capMe) notifyWaiting();
       sseSend(c, 'hello', { role, at: now() });
       if (role === 'captain') {
         const open = Object.values(db.rides)
@@ -562,7 +595,11 @@ const server = http.createServer(async (req, res) => {
         sseSend(c, 'snapshot', { ride: publicRide(db.rides[rideId]) });
       }
       const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch { } }, 20000);
-      req.on('close', () => { clearInterval(ping); clients.delete(c); });
+      req.on('close', () => {
+        clearInterval(ping);
+        clients.delete(c);
+        if (role === 'captain' && capMe) notifyWaiting();
+      });
       return;
     }
 

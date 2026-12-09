@@ -3341,6 +3341,10 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         : '<div class="stnfoot">أجرة ثابتة للموقف ده، مش بالكيلو. بتتدفع كاش للكابتن.</div>') +
       '<div class="line"><span class="l">الدفع</span><span>كاش للكابتن</span></div>' +
       '<div class="line"><span class="l">الانتظار</span><span>الكابتن بيوصل الموقف</span></div>' +
+      '<div class="h2 mt12">اسمك وموبايلك</div>' +
+      '<div class="muted mb8">الكابتن بيشوفهم بعد ما يقبل المشوار، عشان يلاقيك في الموقف.</div>' +
+      '<div class="field"><span class="fl">اسمك</span><input class="in" data-field="pName" value="' + sgEsc((store.profile || {}).name || '') + '" placeholder="اسمك"></div>' +
+      '<div class="field mt8"><span class="fl">موبايلك</span><input class="in" data-field="pPhone" inputmode="tel" value="' + sgEsc((store.profile || {}).phone || '') + '" placeholder="01xxxxxxxxx"></div>' +
       '<button class="btn mt12" data-act="lnAsk">أكّد الطلب</button>' +
       '<button class="btn ghost sm mt8" data-act="lnBackStops">غيّر الموقف</button>' +
       '</div></div>';
@@ -3350,7 +3354,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var r = null;
     if (S.srv && S.srv.ride) {
       var sr = S.srv.ride;
-      r = { id: sr.id, from: sr.from, to: sr.to, corridorName: corrName(sr.corridor), fare: sr.fare, status: sr.status, captain: sr.captain || null, eta: sr.etaMin || null };
+      r = { id: sr.id, from: sr.from, to: sr.to, corridorName: corrName(sr.corridor), fare: sr.fare, status: sr.status, captain: sr.captain || null, eta: sr.etaMin || null, online: (typeof sr.online === 'number' ? sr.online : null) };
     } else {
       r = reqOf(S.reqId);
     }
@@ -3375,8 +3379,11 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         ? '<div class="capcard mt8"><div class="cc-top"><span class="cc-n">' + capName + '</span>' +
           (r.captain && r.captain.plate ? '<span class="cc-pl">تكتك ' + r.captain.plate + '</span>' : '') + '</div>' +
           '<div class="cc-sub">' + (r.eta ? 'واصلك في حدود ' + r.eta + ' دقيقة' : 'الكابتن في السكة ناحيتك') + '</div>' +
-          (r.fare == null ? '' : '<div class="cc-sub">الأجرة ' + C.moneyShort(r.fare) + ' كاش</div>') + '</div>'
-        : '<div class="stnfoot">طلبك رايح لكباتن الخط. أول ما حد يقبله، اسمه ورقم تكتكه ووقت وصوله هيظهروا هنا.</div>') +
+          (r.fare == null ? '' : '<div class="cc-sub">الأجرة ' + C.moneyShort(r.fare) + ' كاش</div>') +
+          (r.captain.phone ? '<a class="btn ghost sm mt8" href="tel:' + r.captain.phone + '">اتصل بالكابتن</a>' : '') + '</div>'
+        : (r.status === 'requested' && r.online === 0
+          ? '<div class="note mt8" style="font-weight:800">مفيش كابتن على الخط دلوقتي. طلبك متسجل، وأول ما كابتن يفتح شاشة الكابتن على الخط ده هيشوفه على طول.</div>'
+          : '<div class="stnfoot">طلبك رايح لكباتن الخط. أول ما حد يقبله، اسمه ورقم تكتكه ووقت وصوله هيظهروا هنا.</div>')) +
       '<div class="steps">' + steps + '</div>' +
       (API.on
         ? '<div class="stnfoot">الطلب ده عند السيرفر، والكابتن بيشوفه على خطه. كل تغيير في الحالة بيظهر هنا لوحده.</div>'
@@ -3547,6 +3554,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       var nx = capNextAct(mine);
       mineCard = '<div class="reqcard ok"><div class="rq-top"><span class="rq-t">' + mine.to + '</span><span class="badge">' + capStatus(mine) + '</span></div>' +
         '<div class="s">' + (mine.riderName || 'راكب') + ' · ' + (mine.fare == null ? '—' : C.moneyShort(mine.fare)) + ' · كاش</div>' +
+        (mine.riderPhone ? '<a class="btn ghost sm mt8" href="tel:' + mine.riderPhone + '">اتصل بالراكب ' + sgEsc(mine.riderPhone) + '</a>' : '') +
         (nx ? '<button class="btn accent sm mt8" data-act="' + nx.act + '" data-v="' + mine.id + '">' + nx.label + '</button>' : '') + '</div>';
     }
     return '<div class="scr">' + topbar('شاشة الكابتن') +
@@ -4248,13 +4256,18 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (act === 'lnWait') { go('lineWait'); return; }
     if (act === 'capCorr') { S.capCorr = v || null; render(); return; }
     if (act === 'lnAsk' && API.on) {
+      var pcheck = store.profile || {};
+      var nmChk = String(pcheck.name || '').trim();
+      var phChk = String(pcheck.phone || '').replace(/[^\d+]/g, '');
+      if (nmChk.length < 2) { showToast('اكتب اسمك الأول'); return; }
+      if (phChk.length < 9) { showToast('اكتب رقم موبايلك صح'); return; }
       var ac = corrOf(S.line && S.line.corridor) || C.LINE.corridors[0];
       var astop = ac.stops[(S.line && S.line.stop) || 0];
       var aprof = store.profile || {};
       apiPost('/api/rides', {
         from: C.LINE.station, to: astop, corridor: ac.id, stop: astop,
         fare: stopFare(ac, (S.line && S.line.stop) || 0),
-        riderName: aprof.name || 'راكب', riderPhone: aprof.phone || ''
+        riderName: nmChk, riderPhone: phChk
       }).then(function (j) {
         S.srv.rideId = j.ride.id; S.srv.token = j.riderToken; S.srv.ride = j.ride;
         S.reqId = j.ride.id;
