@@ -59,6 +59,20 @@ async function initStore() {
   await migratePhotos();
   console.log('store: postgres');
 }
+/* الحفظ كان بيستبدل المستند كله: أي نسختين من السيرفر (وقت النشر مثلاً) كل
+   واحدة بتكتب نسختها، فاللي معاه ذاكرة أقدم بيمسح كباتن ومشاوير اتحفظت بعده.
+   بقى الحفظ دمج على مستوى المجموعات: اللي إحنا شايفينه بيكسب في السجل الواحد،
+   واللي عندنا مش شايفينه (اتكتب من نسخة تانية) بيفضل موجود. */
+const MAP_KEYS = ['captains', 'rides', 'suggestions', 'lines', 'photos', 'admins', 'sessions'];
+const MERGE_SQL = (() => {
+  const parts = MAP_KEYS
+    .map((k) => `'${k}', coalesce(taqtaq_store.doc->'${k}', '{}'::jsonb) || coalesce($1::jsonb->'${k}', '{}'::jsonb)`)
+    .join(', ');
+  const drop = MAP_KEYS.map((k) => ` - '${k}'`).join('') + " - 'seq'";
+  return `insert into taqtaq_store (id, doc) values ('db', $1::jsonb)
+    on conflict (id) do update set doc = ((taqtaq_store.doc${drop}) || jsonb_build_object(${parts}, 'seq', greatest(coalesce((taqtaq_store.doc->>'seq')::bigint, 0), coalesce(($1::jsonb->>'seq')::bigint, 0)))), updated_at = now()`;
+})();
+
 function save() {
   if (!pool) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -69,7 +83,7 @@ function save() {
   }
   const doc = JSON.stringify(db);
   writeChain = writeChain
-    .then(() => pool.query("insert into taqtaq_store (id, doc) values ('db', $1::jsonb) on conflict (id) do update set doc = $1::jsonb, updated_at = now()", [doc]))
+    .then(() => pool.query(MERGE_SQL, [doc]))
     .catch((e) => console.error('postgres save failed:', e.message));
   return writeChain;
 }
