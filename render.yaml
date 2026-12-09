@@ -1,0 +1,16 @@
+# Render blueprint for طق طق. Render reads this from the repo root.
+# Free plan: no card, permanent <name>.onrender.com address, spins down after 15
+# quiet minutes and wakes in about a minute. DATABASE_URL must be set in the
+# Render dashboard from the Neon connection string; it is never in this file.
+services:
+  - type: web
+    name: taqtaq
+    runtime: docker
+    plan: free
+    region: frankfurt          # closest Render region to Egypt
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        sync: false

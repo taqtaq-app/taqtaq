@@ -1,0 +1,547 @@
+/*
+ * طق طق — السيرفر (شريحة أولى + شاشات التطبيق على نفس العنوان)
+ * Zero-dependency Node.js server: accounts, ride requests, captain accept,
+ * status changes, and live push over Server-Sent Events.
+ *
+ * Run:  node server.mjs            (defaults to port 8100)
+ * Data: ./data/db.json             (JSON store; the shape mirrors the future Postgres tables)
+ */
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+const PORT = Number(process.env.PORT || 8100);
+const HOST = process.env.HOST || '0.0.0.0';
+const ROOT = path.dirname(new URL(import.meta.url).pathname);
+const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
+const DB_FILE = path.join(DATA_DIR, 'db.json');
+const PUBLIC_DIR = path.join(ROOT, 'public');
+/* the built app (one self-contained HTML file) is served at / so a phone that
+   opens the site URL gets the app, and the API lives under /api on the same origin */
+const APP_FILE = process.env.APP_FILE || path.join(ROOT, 'app.html');
+
+/* ---------------- store ---------------- */
+
+const empty = () => ({ captains: {}, rides: {}, suggestions: {}, lines: {}, seq: 0 });
+let db = empty();
+
+/* Two backends behind the same calls:
+   - DATABASE_URL set  -> Postgres (Neon). The whole document is one jsonb row, written
+     on every change. This is what survives a restart on Render, whose disk is wiped.
+   - DATABASE_URL unset -> the JSON file (laptop, the local two-phone test). */
+const DATABASE_URL = process.env.DATABASE_URL || '';
+/* مفتاح لوحة المراجعة. بيتحط في إعدادات Render وفي الخزنة، ومش بيوصل للتطبيق. */
+const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
+let pool = null;
+let writeChain = Promise.resolve();
+
+function normalize(doc) {
+  const d = doc && typeof doc === 'object' ? doc : empty();
+  for (const k of ['captains', 'rides', 'suggestions', 'lines']) if (!d[k]) d[k] = {};
+  if (!d.seq) d.seq = 0;
+  return d;
+}
+function load() {
+  try { db = normalize(JSON.parse(fs.readFileSync(DB_FILE, 'utf8'))); }
+  catch { db = empty(); }
+}
+async function initStore() {
+  if (!DATABASE_URL) { load(); console.log('store: file ' + DB_FILE); return; }
+  const { default: pg } = await import('pg');
+  const local = /localhost|127\.0\.0\.1/.test(DATABASE_URL);
+  pool = new pg.Pool({ connectionString: DATABASE_URL, ssl: local ? false : { rejectUnauthorized: false }, max: 4 });
+  await pool.query('create table if not exists taqtaq_store (id text primary key, doc jsonb not null, updated_at timestamptz not null default now())');
+  const r = await pool.query("select doc from taqtaq_store where id = 'db'");
+  db = normalize(r.rows.length ? r.rows[0].doc : null);
+  if (!r.rows.length) save();
+  console.log('store: postgres');
+}
+function save() {
+  if (!pool) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmp = DB_FILE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(db, null, 1));
+    fs.renameSync(tmp, DB_FILE);
+    return;
+  }
+  const doc = JSON.stringify(db);
+  writeChain = writeChain
+    .then(() => pool.query("insert into taqtaq_store (id, doc) values ('db', $1::jsonb) on conflict (id) do update set doc = $1::jsonb, updated_at = now()", [doc]))
+    .catch((e) => console.error('postgres save failed:', e.message));
+  return writeChain;
+}
+/* Wait for every queued write before the response goes out, so a ride the rider
+   was told about is already in the database when the process dies (Render spins
+   the free instance down, and every deploy replaces it). */
+async function flush() {
+  try { await writeChain; } catch {}
+}
+function nextId(prefix) {
+  db.seq = (db.seq || 0) + 1;
+  return prefix + '-' + String(db.seq).padStart(4, '0');
+}
+const token = () => crypto.randomBytes(18).toString('base64url');
+const now = () => new Date().toISOString();
+
+/* ---------------- push (SSE) ---------------- */
+
+const clients = new Set(); // {res, role, rideId, captainId}
+
+function sseSend(c, event, data) {
+  try {
+    c.res.write('event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n');
+  } catch {
+    clients.delete(c);
+  }
+}
+function broadcast(event, data, filter) {
+  for (const c of [...clients]) if (!filter || filter(c)) sseSend(c, event, data);
+}
+function publicRide(r) {
+  return {
+    id: r.id,
+    status: r.status,
+    from: r.from,
+    to: r.to,
+    corridor: r.corridor || '',
+    stop: r.stop || r.to,
+    km: r.km,
+    fare: r.fare,
+    option: r.option,
+    riderName: r.riderName,
+    captain: r.captainId && db.captains[r.captainId]
+      ? { id: r.captainId, name: db.captains[r.captainId].name, plate: db.captains[r.captainId].plate, rating: db.captains[r.captainId].rating }
+      : null,
+    etaMin: r.etaMin || null,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+    history: r.history,
+  };
+}
+
+function applyCapLoc(ride, b) {
+  // الكابتن ممكن يبعت lat/lon فاضية لو مفيش GPS — منحسبش مسافة من (0,0)
+  if (!b || b.lat == null || b.lon == null) return;
+  const lat = Number(b.lat), lon = Number(b.lon);
+  if (!isFinite(lat) || !isFinite(lon)) return;
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return;
+  if (lat === 0 && lon === 0) return;
+  ride.capLoc = { lat, lon };
+  const pk = ride.pickup;
+  if (pk && pk.lat != null && pk.lon != null && isFinite(Number(pk.lat)) && isFinite(Number(pk.lon))) {
+    const km = haversineKm(lat, lon, Number(pk.lat), Number(pk.lon));
+    // مسافة مستحيلة = قراية GPS غلط، منعرضش رقم وهمي
+    if (isFinite(km) && km <= 60) ride.etaMin = Math.max(2, Math.round((km / 18) * 60 + 1));
+  }
+}
+
+/* ---------------- اقتراحات الخطوط ---------------- */
+
+function adminOk(req, url, b) {
+  if (!ADMIN_TOKEN) return false;
+  const t = (b && b.token) || url.searchParams.get('token') || req.headers['x-admin-token'] || '';
+  if (typeof t !== 'string' || t.length !== ADMIN_TOKEN.length) return false;
+  try { return crypto.timingSafeEqual(Buffer.from(t), Buffer.from(ADMIN_TOKEN)); } catch { return false; }
+}
+
+function createSuggestion(input) {
+  const name = String(input.name || '').trim();
+  const from = String(input.from || '').trim();
+  const stops = Array.isArray(input.stops)
+    ? input.stops.map((s) => String(s || '').trim()).filter(Boolean)
+    : String(input.stops || '').split(/\n|،|,/).map((s) => s.trim()).filter(Boolean);
+  if (name.length < 3) throw new Error('اسم الخط قصير');
+  if (!from) throw new Error('اكتب الخط بيبدأ منين');
+  if (stops.length < 2) throw new Error('لازم موقفين على الأقل');
+  if (stops.length > 15) throw new Error('المواقف كتير، خليها 15 بالكتير');
+  const id = nextId('sug');
+  const s = {
+    id, name, gov: String(input.gov || ''), from, stops,
+    note: String(input.note || '').slice(0, 400),
+    by: String(input.by || '').slice(0, 60),
+    phone: normPhone(input.phone),
+    status: 'pending', createdAt: now(), decidedAt: null, reason: '', lineId: null,
+  };
+  db.suggestions[id] = s;
+  save();
+  return s;
+}
+
+function decideSuggestion(id, action, fares, reason) {
+  const s = db.suggestions[id];
+  if (!s) throw new Error('مفيش اقتراح بالرقم ده');
+  if (s.status !== 'pending') throw new Error('الاقتراح ده اتقرر خلاص');
+  s.decidedAt = now();
+  if (action === 'reject') {
+    s.status = 'rejected';
+    s.reason = String(reason || '').slice(0, 300);
+    save();
+    return s;
+  }
+  const list = Array.isArray(fares) ? fares.map((n) => Number(n)) : [];
+  if (list.length !== s.stops.length || list.some((n) => !(n > 0))) throw new Error('لازم أجرة لكل موقف');
+  const lineId = nextId('line');
+  db.lines[lineId] = {
+    id: lineId, name: s.name, gov: s.gov, from: s.from,
+    stops: s.stops.map((n, i) => ({ name: n, fare: list[i] })),
+    createdAt: now(), fromSuggestion: s.id,
+  };
+  s.status = 'approved';
+  s.lineId = lineId;
+  save();
+  return s;
+}
+
+/* ---------------- http helpers ---------------- */
+
+function json(res, code, body) {
+  const s = JSON.stringify(body);
+  res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(s);
+}
+async function body(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const c of req) {
+    size += c.length;
+    if (size > 64 * 1024) throw new Error('too large');
+    chunks.push(c);
+  }
+  if (!chunks.length) return {};
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new Error('bad json'); }
+}
+const normPhone = (p) => String(p || '').replace(/[^\d+]/g, '');
+
+/* ---------------- domain ---------------- */
+
+const FLOW = {
+  requested: ['accepted', 'cancelled', 'expired'],
+  accepted: ['arrived', 'cancelled'],
+  arrived: ['started', 'cancelled'],
+  started: ['completed'],
+  completed: [],
+  cancelled: [],
+  expired: [],
+};
+
+function sameCorridor(c, corridor) {
+  if (c.role !== 'captain') return false;
+  if (!c.corridor || !corridor) return true;   /* a captain who has not picked a line sees every line */
+  return c.corridor === corridor;
+}
+
+const PHOTO_MAX = 900 * 1024;
+function cleanPhoto(v, label) {
+  if (typeof v !== 'string' || !v.trim()) throw new Error('محتاج ' + label);
+  const s = v.trim();
+  if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) throw new Error('صورة ' + label + ' مش مقروءة، جرّب تاني');
+  if (s.length > PHOTO_MAX) throw new Error('صورة ' + label + ' كبيرة، جرّب صورة أصغر');
+  return s;
+}
+function haversineKm(aLat, aLon, bLat, bLon) {
+  const R = 6371, rad = (d) => (d * Math.PI) / 180;
+  const dLat = rad(bLat - aLat), dLon = rad(bLon - aLon);
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(rad(aLat)) * Math.cos(rad(bLat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+
+function createCaptain({ name, phone, plate, zone, corridor, idPhoto, platePhoto }) {
+  name = String(name || '').trim();
+  phone = normPhone(phone);
+  plate = String(plate || '').trim();
+  if (name.length < 3) throw new Error('الاسم قصير');
+  if (phone.length < 9) throw new Error('رقم الموبايل مش صح');
+  if (!plate) throw new Error('رقم التكتك مطلوب');
+  const idImg = cleanPhoto(idPhoto, 'صورة البطاقة');
+  const plateImg = cleanPhoto(platePhoto, 'صورة اللوحة');
+  const dup = Object.values(db.captains).find((c) => c.phone === phone);
+  if (dup) return { captain: dup, token: dup.token, created: false };
+  const id = nextId('cap');
+  const c = {
+    id, name, phone, plate,
+    zone: String(zone || ''),
+    corridor: String(corridor || ''),
+    rating: 4.9,
+    token: token(),
+    online: true,
+    status: 'pending',
+    idPhoto: idImg,
+    platePhoto: plateImg,
+    createdAt: now(),
+  };
+  db.captains[id] = c;
+  save();
+  return { captain: c, token: c.token, created: true };
+}
+
+const STATION = { lat: 31.192217, lon: 30.0606141 };  /* موقف عوايد ضيف — من لينك جوجل ماب بتاعه */
+
+function createRide(input) {
+  const kmRaw = (input.km == null || input.km === '') ? null : Number(input.km);
+  const km = (kmRaw > 0) ? kmRaw : null;   /* the line flow has no km: the fare is fixed per stop */
+  const fare = Number(input.fare);
+  if (!(fare > 0)) throw new Error('الأجرة مش صح');
+  const from = String(input.from || '').trim();
+  const to = String(input.to || '').trim();
+  if (!from || !to) throw new Error('لازم نقطة انطلاق ووصول');
+  const id = nextId('ride');
+  const ride = {
+    id,
+    status: 'requested',
+    from, to, km, fare,
+    corridor: String(input.corridor || ''),
+    stop: String(input.stop || to),
+    option: String(input.option || 'normal'),
+    riderName: String(input.riderName || 'راكب').trim(),
+    riderPhone: normPhone(input.riderPhone),
+    /* مشوار الخط بيبدأ من الموقف: إحداثيات موقف عوايد ضيف اللي بعتها صاحب المشروع */
+    pickup: input.pickup || STATION,
+    dest: input.dest || null,
+    captainId: null,
+    riderToken: token(),
+    createdAt: now(),
+    updatedAt: now(),
+    history: [{ status: 'requested', at: now(), by: 'rider' }],
+  };
+  db.rides[id] = ride;
+  save();
+  broadcast('ride.created', publicRide(ride), (c) => sameCorridor(c, ride.corridor));
+  return ride;
+}
+
+function setStatus(ride, status, by, captainId) {
+  const allowed = FLOW[ride.status] || [];
+  if (!allowed.includes(status)) throw new Error('مش مسموح: ' + ride.status + ' → ' + status);
+  if (captainId && ride.captainId && ride.captainId !== captainId) throw new Error('المشوار مش لك');
+  ride.status = status;
+  ride.updatedAt = now();
+  ride.history.push({ status, at: now(), by });
+  save();
+  const pub = publicRide(ride);
+  broadcast('ride.updated', pub, (c) =>
+    c.role === 'captain' || (c.role === 'rider' && c.rideId === ride.id));
+  return ride;
+}
+
+/* ---------------- routes ---------------- */
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
+  const p = url.pathname;
+
+  // CORS for the prototype client served from another origin during testing
+  res.setHeader('access-control-allow-origin', '*');
+  res.setHeader('access-control-allow-headers', 'content-type, authorization');
+  res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
+  if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
+
+  try {
+    if (p === '/api/health') return json(res, 200, { ok: true, at: now(), store: pool ? 'postgres' : 'file', rides: Object.keys(db.rides).length, captains: Object.keys(db.captains).length });
+
+    if (p === '/api/captains' && req.method === 'POST') {
+      const r = createCaptain(await body(req));
+      await flush();
+      return json(res, 201, { captain: { id: r.captain.id, name: r.captain.name, plate: r.captain.plate, zone: r.captain.zone, rating: r.captain.rating, status: r.captain.status || 'approved' }, token: r.token, created: r.created });
+    }
+
+    if (p === '/api/captains' && req.method === 'GET') {
+      const all = Object.values(db.captains);
+      if (adminOk(req, url)) {
+        const list = all.map((c) => ({
+          id: c.id, name: c.name, phone: c.phone, plate: c.plate, zone: c.zone, corridor: c.corridor || '',
+          rating: c.rating, status: c.status || 'approved', hasId: !!c.idPhoto, hasPlate: !!c.platePhoto, createdAt: c.createdAt,
+        })).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+        return json(res, 200, { captains: list });
+      }
+      const list = all.filter((c) => (c.status || 'approved') === 'approved')
+        .map((c) => ({ id: c.id, name: c.name, plate: c.plate, zone: c.zone, rating: c.rating }));
+      return json(res, 200, { captains: list });
+    }
+
+    const cm = p.match(/^\/api\/captains\/([^/]+)\/(photo|approve|reject)$/);
+    if (cm) {
+      const cap = db.captains[cm[1]];
+      if (!cap) return json(res, 404, { error: 'مفيش كابتن بالرقم ده' });
+      if (cm[2] === 'photo') {
+        if (!adminOk(req, url)) return json(res, 401, { error: 'مش مصرح' });
+        const kind = url.searchParams.get('kind') === 'plate' ? 'platePhoto' : 'idPhoto';
+        if (!cap[kind]) return json(res, 404, { error: 'مفيش صورة' });
+        return json(res, 200, { data: cap[kind] });
+      }
+      if (req.method !== 'POST') return json(res, 405, { error: 'method' });
+      const b = await body(req);
+      if (!adminOk(req, url, b)) return json(res, 401, { error: 'مش مصرح' });
+      cap.status = cm[2] === 'approve' ? 'approved' : 'rejected';
+      cap.decidedAt = now();
+      cap.reason = String(b.reason || '');
+      await flush();
+      return json(res, 200, { captain: { id: cap.id, name: cap.name, status: cap.status } });
+    }
+
+    if (p === '/api/rides' && req.method === 'POST') {
+      const ride = createRide(await body(req));
+      await flush();
+      return json(res, 201, { ride: publicRide(ride), riderToken: ride.riderToken });
+    }
+
+    const m = p.match(/^\/api\/rides\/([^/]+)(?:\/(accept|status|cancel))?$/);
+    if (m) {
+      const ride = db.rides[m[1]];
+      if (!ride) return json(res, 404, { error: 'مفيش مشوار بالرقم ده' });
+      const action = m[2];
+
+      if (!action && req.method === 'GET') {
+        const t = url.searchParams.get('token');
+        if (t && t !== ride.riderToken && t !== (ride.captainId && db.captains[ride.captainId]?.token)) {
+          return json(res, 403, { error: 'مش مصرح' });
+        }
+        return json(res, 200, { ride: publicRide(ride) });
+      }
+
+      const b = req.method === 'POST' ? await body(req) : {};
+      const captain = Object.values(db.captains).find((c) => c.token === b.token);
+
+      if (action === 'accept') {
+        if (!captain) return json(res, 403, { error: 'كابتن مش معروف' });
+        if ((captain.status || 'approved') !== 'approved') return json(res, 403, { error: 'حسابك لسه مستني موافقة صاحب المشروع' });
+        if (ride.status !== 'requested') return json(res, 409, { error: 'المشوار اتاخد خلاص' });
+        ride.captainId = captain.id;
+        applyCapLoc(ride, b);
+        setStatus(ride, 'accepted', 'captain', captain.id);
+        await flush();
+        return json(res, 200, { ride: publicRide(ride) });
+      }
+
+      if (action === 'status') {
+        if (!captain) return json(res, 403, { error: 'كابتن مش معروف' });
+        if (ride.captainId !== captain.id) return json(res, 403, { error: 'المشوار مش لك' });
+        applyCapLoc(ride, b);
+        setStatus(ride, String(b.status || ''), 'captain', captain.id);
+        await flush();
+        return json(res, 200, { ride: publicRide(ride) });
+      }
+
+      if (action === 'cancel') {
+        const isRider = b.token && b.token === ride.riderToken;
+        const isCaptain = captain && ride.captainId === captain.id;
+        if (!isRider && !isCaptain) return json(res, 403, { error: 'مش مصرح' });
+        if (!['requested', 'accepted', 'arrived'].includes(ride.status)) return json(res, 409, { error: 'مينفعش تلغي دلوقتي' });
+        setStatus(ride, 'cancelled', isRider ? 'rider' : 'captain');
+        await flush();
+        return json(res, 200, { ride: publicRide(ride) });
+      }
+    }
+
+    /* ---- اقتراحات الخطوط: الراكب بيبعت، وصاحب المشروع بس بيراجع ---- */
+
+    if (p === '/api/suggestions' && req.method === 'POST') {
+      try {
+        const s = createSuggestion(await body(req));
+        await flush();
+        return json(res, 201, { suggestion: { id: s.id, status: s.status } });
+      } catch (e) { return json(res, 400, { error: e.message }); }
+    }
+
+    if (p === '/api/suggestions/count' && req.method === 'GET') {
+      const n = Object.values(db.suggestions).filter((s) => s.status === 'pending').length;
+      return json(res, 200, { pending: n });
+    }
+
+    if (p === '/api/suggestions' && req.method === 'GET') {
+      if (!adminOk(req, url)) return json(res, 401, { error: 'مش مصرح' });
+      const list = Object.values(db.suggestions).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+      return json(res, 200, { suggestions: list });
+    }
+
+    const sm = p.match(/^\/api\/suggestions\/([^/]+)\/(approve|reject)$/);
+    if (sm && req.method === 'POST') {
+      const b = await body(req);
+      if (!adminOk(req, url, b)) return json(res, 401, { error: 'مش مصرح' });
+      try {
+        const s = decideSuggestion(sm[1], sm[2], b.fares, b.reason);
+        await flush();
+        return json(res, 200, { suggestion: s });
+      } catch (e) { return json(res, 400, { error: e.message }); }
+    }
+
+    if (p === '/api/lines' && req.method === 'GET') {
+      return json(res, 200, { lines: Object.values(db.lines) });
+    }
+
+    if (p === '/api/stream') {
+      const role = url.searchParams.get('role') === 'captain' ? 'captain' : 'rider';
+      const rideId = url.searchParams.get('ride');
+      const t = url.searchParams.get('token');
+      if (role === 'captain') {
+        const cap = Object.values(db.captains).find((c) => c.token === t);
+        if (!cap) return json(res, 403, { error: 'كابتن مش معروف' });
+      } else if (rideId && db.rides[rideId] && t !== db.rides[rideId].riderToken) {
+        return json(res, 403, { error: 'مش مصرح' });
+      }
+      res.writeHead(200, {
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-store',
+        connection: 'keep-alive',
+        'x-accel-buffering': 'no',
+      });
+      res.write('retry: 2000\n\n');
+      const capMe = role === 'captain' ? Object.values(db.captains).find((x) => x.token === t) : null;
+      const c = {
+        res, role, rideId,
+        corridor: role === 'captain' ? (url.searchParams.get('corridor') || (capMe && capMe.corridor) || '') : '',
+        captainId: capMe ? capMe.id : null
+      };
+      clients.add(c);
+      sseSend(c, 'hello', { role, at: now() });
+      if (role === 'captain') {
+        const open = Object.values(db.rides)
+          .filter((r) => r.status === 'requested' && (!c.corridor || !r.corridor || r.corridor === c.corridor))
+          .map(publicRide);
+        const mineRide = Object.values(db.rides)
+          .find((r) => r.captainId === capMe.id && ['accepted', 'arrived', 'started'].includes(r.status));
+        sseSend(c, 'snapshot', { open, mine: mineRide ? publicRide(mineRide) : null });
+      } else if (rideId && db.rides[rideId]) {
+        sseSend(c, 'snapshot', { ride: publicRide(db.rides[rideId]) });
+      }
+      const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch { } }, 20000);
+      req.on('close', () => { clearInterval(ping); clients.delete(c); });
+      return;
+    }
+
+    // the app itself
+    if ((p === '/' || p === '/index.html' || p === '/app') && fs.existsSync(APP_FILE)) {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+      return fs.createReadStream(APP_FILE).pipe(res);
+    }
+
+    // test client (rider/captain debug screens)
+    const file = (p === '/' || p === '/test') ? '/index.html' : p;
+    const full = path.join(PUBLIC_DIR, path.normalize(file).replace(/^(\.\.[/\\])+/, ''));
+    if (fs.existsSync(full) && fs.statSync(full).isFile()) {
+      const type = full.endsWith('.html') ? 'text/html; charset=utf-8'
+        : full.endsWith('.css') ? 'text/css; charset=utf-8'
+        : full.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'application/octet-stream';
+      res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' });
+      return fs.createReadStream(full).pipe(res);
+    }
+
+    return json(res, 404, { error: 'not found' });
+  } catch (e) {
+    return json(res, 400, { error: String(e && e.message ? e.message : e) });
+  }
+});
+
+/* expire requests nobody accepted after 3 minutes */
+setInterval(() => {
+  for (const r of Object.values(db.rides)) {
+    if (r.status === 'requested' && Date.now() - Date.parse(r.createdAt) > 180000) {
+      try { setStatus(r, 'expired', 'system'); } catch { }
+    }
+  }
+}, 15000).unref?.();
+
+await initStore();
+server.listen(PORT, HOST, () => {
+  console.log('طق طق server on http://' + HOST + ':' + PORT + '  (' + (pool ? 'postgres' : 'file ' + DB_FILE) + ')');
+});

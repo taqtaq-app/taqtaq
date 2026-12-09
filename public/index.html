@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>طق طق — الشريحة الأولى</title>
+<style>
+  *{box-sizing:border-box}
+  :root{--red:#E14B2C;--saffron:#F5B02E;--teal:#0E6B63;--cream:#FBF4E9;--ink:#17211F}
+  body{margin:0;background:var(--cream);color:var(--ink);font-family:"Tajawal","Segoe UI",Tahoma,Arial,sans-serif;font-size:15px}
+  .bar{background:var(--teal);color:#fff;padding:12px 14px;display:flex;align-items:center;gap:10px}
+  .bar .ic{width:30px;height:30px;border-radius:9px;background:var(--red);color:#fff;display:grid;place-items:center;font-weight:800}
+  .bar b{font-size:17px}
+  .bar .sp{flex:1}
+  .bar a{color:#fff;opacity:.85;text-decoration:none;font-size:12.5px;border:1px solid rgba(255,255,255,.4);padding:5px 9px;border-radius:9px}
+  .wrap{max-width:430px;margin:0 auto;padding:14px 14px 40px}
+  .card{background:#fff;border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.07)}
+  .card h3{margin:0 0 10px;font-size:15px}
+  label{display:block;font-size:12px;font-weight:700;color:#6b7280;margin:8px 0 4px}
+  input{width:100%;padding:11px 12px;border:1px solid #E4D8C6;border-radius:11px;font:inherit;background:#FFFBF3;color:var(--ink)}
+  .row{display:flex;gap:10px}.row>*{flex:1}
+  button{font:inherit;font-weight:800;border:0;border-radius:13px;padding:13px;cursor:pointer;background:var(--red);color:#fff;width:100%;margin-top:12px}
+  button.ghost{background:#F4EADB;color:var(--ink)}
+  button.small{padding:9px 12px;font-size:13px;width:auto;margin:0}
+  .pill{display:inline-block;padding:3px 9px;border-radius:8px;font-size:11.5px;font-weight:800;background:#E7F1EF;color:var(--teal)}
+  .pill.red{background:#FDEAE5;color:var(--red)}
+  .pill.grey{background:#EFE5D6;color:#6b7280}
+  .steps{list-style:none;padding:0;margin:10px 0 0}
+  .steps li{display:flex;gap:10px;align-items:flex-start;padding:7px 0;font-size:13.5px;color:#8a8f98}
+  .steps li.on{color:var(--ink);font-weight:800}
+  .steps li .d{width:11px;height:11px;border-radius:50%;background:#E4D8C6;margin-top:5px;flex:0 0 auto}
+  .steps li.on .d{background:var(--red)}
+  .cap{display:flex;align-items:center;gap:10px;background:#F6EDDF;border-radius:13px;padding:10px;margin-top:10px}
+  .cap .av{width:40px;height:40px;border-radius:50%;background:var(--ink);color:var(--saffron);display:grid;place-items:center;font-weight:800}
+  .req{border:1px solid #EFE5D6;border-radius:13px;padding:11px;margin-bottom:10px}
+  .req .t{font-weight:800;font-size:14.5px}
+  .req .m{font-size:12.5px;color:#6b7280;margin-top:2px}
+  .log{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:#6b7280;background:#FFFBF3;border:1px dashed #E4D8C6;border-radius:11px;padding:9px;max-height:150px;overflow:auto;direction:ltr;text-align:left}
+  .log b{color:var(--teal)}
+  .muted{color:#8a8f98;font-size:12.5px}
+  .big{font-size:20px;font-weight:800}
+</style>
+</head>
+<body>
+<div class="bar">
+  <span class="ic">ط</span><b>طق طق</b>
+  <span class="sp"></span>
+  <span id="who" class="muted" style="color:rgba(255,255,255,.8)"></span>
+  <a href="/">تبديل</a>
+</div>
+
+<div class="wrap">
+  <div id="pick" class="card">
+    <h3>الشريحة الأولى: راكب ولا كابتن؟</h3>
+    <p class="muted">نفس السيرفر بيخدم الاتنين. افتح الصفحة دي على تليفونين على نفس الشبكة، واحد راكب وواحد كابتن.</p>
+    <button onclick="location.href='/?role=rider'">أنا راكب</button>
+    <button class="ghost" onclick="location.href='/?role=captain'">أنا كابتن</button>
+  </div>
+
+  <!-- rider -->
+  <div id="rider" hidden>
+    <div class="card">
+      <h3>اطلب مشوار</h3>
+      <div class="row">
+        <div><label>اسمك</label><input id="rName" value="محمود"></div>
+        <div><label>موبايلك</label><input id="rPhone" value="01289076864"></div>
+      </div>
+      <div class="row">
+        <div><label>من</label><input id="rFrom" value="سموحة"></div>
+        <div><label>إلى</label><input id="rTo" value="العطارين"></div>
+      </div>
+      <div class="row">
+        <div><label>المسافة (كم)</label><input id="rKm" value="5.4"></div>
+        <div><label>الأجرة (ج.م)</label><input id="rFare" value="73"></div>
+      </div>
+      <button id="ask">اطلب المشوار</button>
+    </div>
+
+    <div class="card" id="rState" hidden>
+      <h3>حالة المشوار <span id="rStatus" class="pill">—</span></h3>
+      <div id="rCap"></div>
+      <ul class="steps" id="rSteps">
+        <li data-s="requested"><span class="d"></span><span>الطلب اتبعت للسيرفر</span></li>
+        <li data-s="accepted"><span class="d"></span><span>كابتن قبل المشوار</span></li>
+        <li data-s="arrived"><span class="d"></span><span>الكابتن وصل لك</span></li>
+        <li data-s="started"><span class="d"></span><span>المشوار بدأ</span></li>
+        <li data-s="completed"><span class="d"></span><span>خلص المشوار</span></li>
+      </ul>
+      <div class="muted" id="rLat" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card"><h3>سجل الدفع من السيرفر</h3><div class="log" id="rLog"></div></div>
+  </div>
+
+  <!-- captain -->
+  <div id="captain" hidden>
+    <div class="card" id="cReg">
+      <h3>تسجيل كابتن</h3>
+      <div class="row">
+        <div><label>الاسم</label><input id="cName" value="أحمد السيد"></div>
+        <div><label>الموبايل</label><input id="cPhone" value="01000000000"></div>
+      </div>
+      <div class="row">
+        <div><label>رقم التكتك</label><input id="cPlate" value="س ق ط 1234"></div>
+        <div><label>المنطقة</label><input id="cZone" value="سموحة"></div>
+      </div>
+      <button id="reg">سجّلني كابتن</button>
+    </div>
+
+    <div class="card" id="cOpen" hidden>
+      <h3>طلبات مفتوحة <span id="cCount" class="pill grey">0</span></h3>
+      <div id="cList"><div class="muted">مستني طلبات…</div></div>
+    </div>
+
+    <div class="card" id="cActive" hidden>
+      <h3>مشوار شغال <span id="cStatus" class="pill">—</span></h3>
+      <div id="cBody"></div>
+      <div class="row" id="cActs"></div>
+    </div>
+
+    <div class="card"><h3>سجل الدفع من السيرفر</h3><div class="log" id="cLog"></div></div>
+  </div>
+</div>
+
+<script>
+const API = location.origin;
+const role = new URLSearchParams(location.search).get('role');
+const $ = (id) => document.getElementById(id);
+const nowMs = () => Math.round(performance.now());
+
+function log(el, msg, tag) {
+  const d = document.createElement('div');
+  d.innerHTML = '<b>[' + (nowMs() / 1000).toFixed(2) + 's]</b> ' + (tag ? '<b>' + tag + '</b> ' : '') + msg;
+  el.prepend(d);
+}
+
+async function post(path, body) {
+  const r = await fetch(API + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+  return j;
+}
+
+/* ---------------- rider ---------------- */
+let rToken = null, rId = null, rAskedAt = 0, rSSE = null;
+
+function riderInit() {
+  $('rider').hidden = false;
+  $('who').textContent = 'راكب';
+  $('ask').onclick = async () => {
+    try {
+      const b = {
+        riderName: $('rName').value, riderPhone: $('rPhone').value,
+        from: $('rFrom').value, to: $('rTo').value,
+        km: Number($('rKm').value), fare: Number($('rFare').value),
+      };
+      rAskedAt = nowMs();
+      const { ride, riderToken } = await post('/api/rides', b);
+      rId = ride.id; rToken = riderToken;
+      $('rState').hidden = false;
+      log($('rLog'), 'الطلب اتعمل ' + ride.id, 'POST /api/rides');
+      paintRide(ride);
+      connectRider();
+    } catch (e) { alert(e.message); }
+  };
+}
+
+function connectRider() {
+  if (rSSE) rSSE.close();
+  rSSE = new EventSource(API + '/api/stream?role=rider&ride=' + rId + '&token=' + encodeURIComponent(rToken));
+  rSSE.addEventListener('hello', () => log($('rLog'), 'اتصلت بالسيرفر (SSE)', 'stream'));
+  rSSE.addEventListener('snapshot', (e) => {
+    const d = JSON.parse(e.data);
+    if (d.ride) paintRide(d.ride);
+  });
+  rSSE.addEventListener('ride.updated', (e) => {
+    const ride = JSON.parse(e.data);
+    if (ride.id !== rId) return;
+    paintRide(ride);
+    log($('rLog'), 'بقى ' + ride.status + ' (' + Math.round(nowMs() - rAskedAt) + 'ms من الطلب)', 'push');
+  });
+}
+
+function paintRide(ride) {
+  $('rStatus').textContent = ({ requested: 'مستني كابتن', accepted: 'كابتن جاي', arrived: 'الكابتن وصل', started: 'جوه المشوار', completed: 'خلص', cancelled: 'ملغي', expired: 'انتهى' })[ride.status] || ride.status;
+  $('rStatus').className = 'pill' + (ride.status === 'cancelled' || ride.status === 'expired' ? ' red' : '');
+  const order = ['requested', 'accepted', 'arrived', 'started', 'completed'];
+  const at = order.indexOf(ride.status);
+  document.querySelectorAll('#rSteps li').forEach((li) => {
+    li.classList.toggle('on', order.indexOf(li.dataset.s) <= at && at >= 0);
+  });
+  $('rCap').innerHTML = ride.captain
+    ? '<div class="cap"><span class="av">' + ride.captain.name.slice(0, 1) + '</span><span><div style="font-weight:800">' + ride.captain.name + '</div><div class="muted">تكتك ' + ride.captain.plate + ' · ★ ' + ride.captain.rating + '</div></span></div>'
+    : '';
+}
+
+
+/* ---------------- captain ---------------- */
+let cToken = localStorage.getItem('tt_cap_token') || null;
+let cSSE = null, openRides = [], activeId = null, cAskedAt = {};
+
+function captainInit() {
+  $('captain').hidden = false;
+  $('who').textContent = 'كابتن';
+  $('reg').onclick = async () => {
+    try {
+      const { token, captain } = await post('/api/captains', {
+        name: $('cName').value, phone: $('cPhone').value, plate: $('cPlate').value, zone: $('cZone').value,
+      });
+      cToken = token; localStorage.setItem('tt_cap_token', token);
+      log($('cLog'), 'الكابتن ' + captain.name + ' اتسجل', 'POST /api/captains');
+      startCaptain();
+    } catch (e) { alert(e.message); }
+  };
+  if (cToken) startCaptain();
+}
+
+function startCaptain() {
+  $('cReg').hidden = true;
+  $('cOpen').hidden = false;
+  if (cSSE) cSSE.close();
+  cSSE = new EventSource(API + '/api/stream?role=captain&token=' + encodeURIComponent(cToken));
+  cSSE.addEventListener('hello', () => log($('cLog'), 'اتصلت بالسيرفر (SSE)', 'stream'));
+  cSSE.addEventListener('snapshot', (e) => {
+    openRides = JSON.parse(e.data).open || [];
+    paintOpen();
+  });
+  cSSE.addEventListener('ride.created', (e) => {
+    const ride = JSON.parse(e.data);
+    cAskedAt[ride.id] = nowMs();
+    openRides.push(ride);
+    paintOpen();
+    log($('cLog'), 'طلب جديد ' + ride.id + ' من ' + ride.from + ' لـ ' + ride.to + ' — ' + ride.fare + ' ج.م', 'push');
+  });
+  cSSE.addEventListener('ride.updated', (e) => {
+    const ride = JSON.parse(e.data);
+    openRides = openRides.filter((r) => r.id !== ride.id || ride.status === 'requested');
+    if (ride.id === activeId) { paintActive(ride); }
+    if (ride.status === 'cancelled') log($('cLog'), 'الراكب لغى ' + ride.id, 'push');
+    paintOpen();
+  });
+}
+
+function paintOpen() {
+  $('cCount').textContent = String(openRides.length);
+  if (!openRides.length) { $('cList').innerHTML = '<div class="muted">مفيش طلبات دلوقتي.</div>'; return; }
+  $('cList').innerHTML = openRides.map((r) =>
+    '<div class="req"><div class="t">' + r.from + ' ← ' + r.to + '</div>' +
+    '<div class="m">' + r.km + ' كم · ' + r.fare + ' ج.م كاش · ' + (r.riderName || 'راكب') + '</div>' +
+    '<button class="small" style="margin-top:8px" onclick="accept(\'' + r.id + '\')">اقبل المشوار</button></div>').join('');
+}
+
+async function accept(id) {
+  try {
+    const { ride } = await post('/api/rides/' + id + '/accept', { token: cToken });
+    activeId = id;
+    $('cActive').hidden = false;
+    paintActive(ride);
+    log($('cLog'), 'قبلت ' + id + ' بعد ' + Math.round(nowMs() - (cAskedAt[id] || nowMs())) + 'ms من وصول الطلب', 'POST accept');
+  } catch (e) { alert(e.message); }
+}
+
+function paintActive(ride) {
+  const labels = { accepted: 'جاي للراكب', arrived: 'وصلت للراكب', started: 'جوه المشوار', completed: 'خلص', cancelled: 'ملغي' };
+  $('cStatus').textContent = labels[ride.status] || ride.status;
+  $('cBody').innerHTML = '<div class="big">' + ride.from + ' ← ' + ride.to + '</div>' +
+    '<div class="muted">' + ride.km + ' كم · ' + ride.fare + ' ج.م كاش · ' + ride.riderName + '</div>';
+  const acts = {
+    accepted: [['arrived', 'وصلت للراكب']],
+    arrived: [['started', 'ابدأ المشوار']],
+    started: [['completed', 'خلص المشوار']],
+  }[ride.status] || [];
+  $('cActs').innerHTML = acts.map((a) =>
+    '<button onclick="setStatus(\'' + ride.id + '\',\'' + a[0] + '\')">' + a[1] + '</button>').join('') ||
+    '<div class="muted">المشوار خلص. الأجرة كاش في إيدك.</div>';
+}
+
+async function setStatus(id, status) {
+  try {
+    const { ride } = await post('/api/rides/' + id + '/status', { token: cToken, status });
+    paintActive(ride);
+    log($('cLog'), 'الحالة بقت ' + status, 'POST status');
+    if (status === 'completed') { activeId = null; setTimeout(() => { $('cActive').hidden = true; }, 2500); }
+  } catch (e) { alert(e.message); }
+}
+
+/* ---------------- boot ---------------- */
+if (role === 'rider') riderInit();
+else if (role === 'captain') captainInit();
+else $('pick').hidden = false;
+$('pick').hidden = role === 'rider' || role === 'captain';
+</script>
+</body>
+</html>
