@@ -2506,7 +2506,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
           '<span class="price">' + (agreeFare() ? 'بالاتفاق' : C.moneyShort(p)) + '</span></button>';
       }).join('') +
       (agreeFare() ? '<div class="note" style="text-align:right">' + AGREE_NOTE + '</div>' : '<div class="note">السعر تقديري وبيلزم قبل الركوب. الزيادة الليلية والانتظار بيتحسبوا في الصفحة اللي بعدها.</div>') +
-      '<button class="btn ghost sm mt8" data-act="openFare">تفصيل الحساب كامل</button>' +
+      (agreeFare() ? '' : '<button class="btn ghost sm mt8" data-act="openFare">تفصيل الحساب كامل</button>') +
       '</div>' +
       '<div style="padding:12px 16px 16px"><button class="btn accent" data-act="toEstimate">كمّل</button></div></div>';
   }
