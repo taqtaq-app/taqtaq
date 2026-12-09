@@ -2878,6 +2878,16 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
 
   function history() {
     if (capToken()) return capLogScreen();
+    return '<div class="scr">' + topbar('سجل المشاوير', { back: false }) +
+      '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
+      '<div class="h1">سجل المشاوير</div>' +
+      '<div class="empty">سجل المشاوير بيبقى للكابتن المسجل بس، وبيتعرض من السيرفر.<br>' +
+      'افتح شاشة الكابتن وسجّل حسابك، ومشاويرك هتظهر هنا بالتاريخ والأجرة.</div>' +
+      '<button class="btn mt12" data-act="openCap">افتح شاشة الكابتن</button>' +
+      '</div>' + bnav('history') + menuSheet() + '</div>';
+  }
+
+  function historyLocalOld() {
     var rides = store.rides.slice().reverse();
     var today = store.rides.filter(function (r) { return C.dayKey(r.ts) === C.todayKey(); });
     var sum = today.reduce(function (a, r) { return a + r.fare; }, 0);
@@ -2894,8 +2904,9 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
   }
 
   function subs() {
+    var mineZones = S.subsMine || {};
     var cards = C.SUBS.map(function (block) {
-      var active = store.subs.filter(function (s) { return s.zone === block.zone; })[0];
+      var active = mineZones[block.zone] ? { planId: mineZones[block.zone] } : null;
       return '<div class="h2">' + block.name + '</div><div class="muted mb8">' + block.note + '</div>' +
         block.plans.map(function (p) {
           var mine = active && active.planId === p.id;
@@ -2912,8 +2923,10 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
       '<div class="h1">اشترك وشيل هم المشوار اليومي</div>' +
       '<div class="muted">الأبونية بتتحسب على عدد المشاوير في الشهر، وجوه المنطقة بس.</div>' +
+      '<div class="field mt12"><span class="fl">رقم موبايلك<small>عشان نتصل بيك ونأكد الاشتراك</small></span>' +
+      '<input class="in" dir="ltr" inputmode="tel" data-field="subPhone" value="' + (S.subPhone || '') + '" placeholder="01xxxxxxxxx"></div>' +
       '<div class="mt12">' + cards + '</div>' +
-      '<div class="note">الاشتراك هنا بيتسجل على الجهاز كتجربة. التحصيل الفعلي محتاج بوابة دفع وحساب لكل مشترك.</div>' +
+      '<div class="note">طلب الاشتراك بيتسجل على السيرفر باسم رقمك، والدفع لسه مش مربوط بأي بوابة. مفيش فلوس بتتحصل من التطبيق.</div>' +
       '</div>' + bnav('subs') + menuSheet() + '</div>';
   }
 
@@ -2974,7 +2987,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var t = store.tariffs[g];
     function field(label, hint, key, step) {
       return '<div class="field"><span class="fl">' + label + '<small>' + hint + '</small></span>' +
-        '<input type="number" inputmode="decimal" dir="ltr" step="' + step + '" data-field="' + key + '" data-gov="' + g + '" value="' + t[key] + '"></div>';
+        '<input type="number" inputmode="decimal" dir="ltr" step="' + step + '" data-field="' + key + '" data-gov="' + g + '" value="' + t[key] + '"' + (adminTok() ? '' : ' disabled') + '></div>';
     }
     var sample = C.fare({ tariff: t, optionId: 'normal', km: 5, mins: 15, roundTrip: false, night: false, waitMin: 0 });
     var sampleRT = C.fare({ tariff: t, optionId: 'normal', km: 5, mins: 15, roundTrip: true, night: false, waitMin: 0 });
@@ -2982,7 +2995,15 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
       '<div class="govtabs"><button class="' + (g === 'alex' ? 'on' : '') + '" data-act="tgov" data-v="alex">الإسكندرية</button>' +
       '<button class="' + (g === 'beh' ? 'on' : '') + '" data-act="tgov" data-v="beh">البحيرة</button></div>' +
-      '<div class="tiny">أي رقم تعدّله بيتحفظ فوراً على الجهاز، والسعر في الشاشات كلها بيتحسب بيه.</div>' +
+      (function () {
+        var m = S.tariffMeta || {};
+        if (!S.tariffLoaded) setTimeout(hydrateSettings, 0);
+        var isAd = !!adminTok();
+        return '<div class="tiny">' + (m.fromServer
+          ? 'التسعيرة دي محفوظة على السيرفر' + (m.by ? ' — آخر تعديل: ' + m.by : '') + '، وأي تعديل بيوصل لكل التليفونات.'
+          : 'التسعيرة دي لسه محلية على الجهاز ده. أول ما تتعدّل من حساب المشرف هتتحفظ على السيرفر.') + '</div>' +
+          (isAd ? '' : '<div class="note mt8">التسعيرة بيعدّلها صاحب المشروع أو مدير النظام. إنت شايفها بس.</div>');
+      })() +
       field('الافتتاحي', 'تقديري — عدّله إنت', 'base', 0.5) +
       field('سعر الكيلو', 'الافتراضي ١٠ ج.م — عدّله إنت', 'perKm', 0.25) +
       field('سعر الدقيقة', 'لكل دقيقة انتظار أو سير', 'perMin', 0.25) +
@@ -3029,7 +3050,49 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '</div></div>';
   }
 
+  function loadBoard() {
+    if (!adminTok()) return;
+    apiGet('/api/admin/board?token=' + encodeURIComponent(adminTok())).then(function (j) {
+      S.board = j; S.boardErr = ''; render();
+    }).catch(function (e) { S.boardErr = e.message; render(); });
+  }
   function ops() {
+    if (!adminTok()) {
+      return '<div class="scr">' + topbar('لوحة التشغيل') +
+        '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
+        '<div class="h1">لوحة التشغيل</div>' +
+        '<div class="empty">الشاشة دي للمشرفين بس.<br>سجّل دخول من «لوحة المراجعة» بحساب مدير تشغيل أو مدير نظام، والأرقام هتظهر من السيرفر.</div>' +
+        '</div>' + bnav('more') + menuSheet() + '</div>';
+    }
+    var B = S.board;
+    if (!B || !B.totals) {
+      if (!S.boardLoading) { S.boardLoading = true; setTimeout(loadBoard, 0); }
+      return '<div class="scr">' + topbar('لوحة التشغيل') +
+        '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
+        '<div class="empty">' + (S.boardErr ? ('مش قادر أجيب الأرقام: ' + S.boardErr) : 'بنحمّل أرقام السيرفر…') + '</div>' +
+        '</div>' + bnav('more') + menuSheet() + '</div>';
+    }
+    var t = B.totals;
+    var rows = (B.captains || []).map(function (c) {
+      return '<div class="lrow"><div class="main"><div class="t">' + c.name + '</div>' +
+        '<div class="s">' + c.all.done + ' مشوار مكتمل · ' + c.all.missed + ' طلب محدش قبله · ' + c.all.cancelled + ' ملغي</div></div>' +
+        '<div class="amt">' + C.moneyShort(c.all.cash) + '</div></div>';
+    }).join('') || '<div class="empty">مفيش كباتن مسجلين لسه</div>';
+    return '<div class="scr">' + topbar('لوحة التشغيل') +
+      '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
+      '<div class="stats">' +
+      '<div class="stat wide"><div class="k">كاش النهاردة (مشاوير خلصت)</div><div class="v">' + C.moneyShort(t.today.cash) + '</div></div>' +
+      '<div class="stat"><div class="k">مكتملة</div><div class="v">' + t.today.done + '</div></div>' +
+      '<div class="stat"><div class="k">ملغية</div><div class="v">' + t.today.cancelled + '</div></div>' +
+      '<div class="stat"><div class="k">محدش قبلها</div><div class="v">' + t.today.missed + '</div></div>' +
+      '<div class="stat"><div class="k">كباتن مستنيين موافقة</div><div class="v">' + B.pendingCaptains + '</div></div>' +
+      '</div>' +
+      '<div class="note">أرقام السيرفر الحقيقية. الكاش اللي الكابتن قبضه إيده من الراكب، والتطبيق مش بيمسك فلوس. الشهر: ' + C.moneyShort(t.month.cash) + ' · الأسبوع: ' + C.moneyShort(t.week.cash) + '</div>' +
+      '<div class="h2">كل كابتن لوحده</div>' + rows +
+      '</div>' + bnav('more') + menuSheet() + '</div>';
+  }
+
+  function opsLocalOld() {
     var today = store.rides.filter(function (r) { return C.dayKey(r.ts) === C.todayKey(); });
     var gross = today.reduce(function (a, r) { return a + r.fare; }, 0);
     var pct = store.commission;
@@ -3643,6 +3706,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) {
         API.on = !!(j && j.ok); API.checked = true;
+        hydrateSettings();
         restoreRiderRide();
         render();
         /* كابتن فتح الشاشة على طول (من الكود أو بعد تحديث الصفحة): لازم يتوصل
@@ -4293,6 +4357,34 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       S.sugg = { name: '', from: '', stops: '', note: '', phone: '', busy: false, msg: '', err: '', token: t, list: null, lines: null, loading: false, adminErr: '', user: '', pass: '', who: '', legacy: false, loggingIn: false };
     }
     return S.sugg;
+  }
+
+  function apiPut(path, body) {
+    return fetch(API.base + path, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body || {})
+    }).then(function (r) {
+      return r.json().then(function (j) {
+        if (!r.ok) throw new Error(j && j.error ? j.error : ('خطأ ' + r.status));
+        return j;
+      });
+    });
+  }
+  function adminTok() { try { return localStorage.getItem('tt_admin_token') || ''; } catch (e) { return ''; } }
+
+  /* التسعيرة بقت على السيرفر: بنقراها عند الفتح، والنسخة اللي على الجهاز كاش بس */
+  function hydrateSettings() {
+    if (!API.on) return;
+    apiGet('/api/settings').then(function (j) {
+      var t = (j && j.tariffs) || {};
+      S.tariffMeta = { fromServer: !!(t.alex || t.beh), at: j.updatedAt || '', by: j.updatedBy || '' };
+      var got = false;
+      ['alex', 'beh'].forEach(function (g) { if (t[g]) { store.tariffs[g] = t[g]; got = true; } });
+      if (got) save();
+      S.tariffLoaded = true;
+      if (S.screen === 'tariff') render();
+    }).catch(function () { S.tariffLoaded = true; });
   }
 
   function apiGet(path) {
@@ -5045,6 +5137,16 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         b.plans.forEach(function (p) { if (p.id === v) found = { block: b, plan: p }; });
       });
       if (!found) return;
+      if (!S.subPhone) { showToast('اكتب رقم موبايلك الأول'); return; }
+      apiPost('/api/subs', { phone: S.subPhone, zone: found.block.zone, planId: v, name: (store.profile && store.profile.name) || '' })
+        .then(function (j) {
+          S.subsMine = S.subsMine || {};
+          S.subsMine[found.block.zone] = v;
+          showToast('اتسجل طلب أبونية ' + found.block.name + ' — هنتواصل معاك لتأكيد الدفع');
+          render();
+        })
+        .catch(function (e) { showToast(e.message); });
+      return;
       var existing = store.subs.filter(function (s) { return s.zone === found.block.zone; })[0];
       store.subs = store.subs.filter(function (s) { return s.zone !== found.block.zone; });
       if (!existing || existing.planId !== v) {
@@ -5155,6 +5257,11 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         store.tariffs[gov][f] = num;
       }
       save();
+      if (adminTok()) {
+        apiPut('/api/settings/tariffs', { token: adminTok(), gov: gov, values: store.tariffs[gov] })
+          .then(function (j) { S.tariffMeta = { fromServer: true, at: j.updatedAt || '', by: j.updatedBy || '' }; })
+          .catch(function (e) { showToast('اتحفظت على الجهاز بس: ' + e.message); });
+      }
       var sample = root.querySelector('#sample');
       if (sample) {
         var tg = store.tariffs[gov];

@@ -38,7 +38,9 @@ let writeChain = Promise.resolve();
 
 function normalize(doc) {
   const d = doc && typeof doc === 'object' ? doc : empty();
-  for (const k of ['captains', 'rides', 'suggestions', 'lines', 'photos', 'admins', 'sessions']) if (!d[k]) d[k] = {};
+  for (const k of ['captains', 'rides', 'suggestions', 'lines', 'photos', 'admins', 'sessions', 'subs']) if (!d[k]) d[k] = {};
+  if (!d.settings || typeof d.settings !== 'object') d.settings = {};
+  if (!d.settings.tariffs || typeof d.settings.tariffs !== 'object') d.settings.tariffs = {};
   if (!d.seq) d.seq = 0;
   return d;
 }
@@ -63,7 +65,7 @@ async function initStore() {
    واحدة بتكتب نسختها، فاللي معاه ذاكرة أقدم بيمسح كباتن ومشاوير اتحفظت بعده.
    بقى الحفظ دمج على مستوى المجموعات: اللي إحنا شايفينه بيكسب في السجل الواحد،
    واللي عندنا مش شايفينه (اتكتب من نسخة تانية) بيفضل موجود. */
-const MAP_KEYS = ['captains', 'rides', 'suggestions', 'lines', 'photos', 'admins', 'sessions'];
+const MAP_KEYS = ['captains', 'rides', 'suggestions', 'lines', 'photos', 'admins', 'sessions', 'subs', 'settings'];
 const MERGE_SQL = (() => {
   const parts = MAP_KEYS
     .map((k) => `'${k}', coalesce(taqtaq_store.doc->'${k}', '{}'::jsonb) || coalesce($1::jsonb->'${k}', '{}'::jsonb)`)
@@ -548,6 +550,23 @@ function setStatus(ride, status, by, captainId) {
   return ride;
 }
 
+/* ---------------- التسعيرة والأبونية: على السيرفر، مش على تليفون حد ---------------- */
+const TARIFF_NUMS = ['base', 'perKm', 'perMin', 'minFare', 'rtDiscount', 'nightPct', 'waitPerMin', 'waitFreeMin', 'avgSpeed'];
+const TARIFF_BOOLS = ['nightOn', 'waitOn'];
+function cleanTariff(v) {
+  const out = {};
+  for (const k of TARIFF_NUMS) {
+    const n = Number(v && v[k]);
+    if (!isFinite(n) || n < 0 || n > 100000) throw new Error('رقم مش مقبول: ' + k);
+    out[k] = n;
+  }
+  for (const k of TARIFF_BOOLS) out[k] = !!(v && v[k]);
+  return out;
+}
+function tariffState() {
+  return { tariffs: db.settings.tariffs || {}, updatedAt: db.settings.tariffsUpdatedAt || null, updatedBy: db.settings.tariffsUpdatedBy || '' };
+}
+
 /* ---------------- routes ---------------- */
 
 const server = http.createServer(async (req, res) => {
@@ -661,6 +680,107 @@ const server = http.createServer(async (req, res) => {
       if (kind === 'unable') { o.unableAt = now(); o.unableNote = String(b.note || '').slice(0, 80); }
       await flush();
       return json(res, 200, { ok: true, offer: o });
+    }
+
+    /* التسعيرة: قراءة للكل، وتعديل لمدير النظام أو صاحب المشروع بس */
+    if (p === '/api/settings' && req.method === 'GET') {
+      return json(res, 200, tariffState());
+    }
+    if (p === '/api/settings/tariffs' && req.method === 'PUT') {
+      const b = await body(req);
+      const me = sysFrom(req, url, b);
+      if (!me) return json(res, 401, { error: 'التسعيرة بيعدّلها مدير النظام بس' });
+      const gov = String(b.gov || '');
+      if (gov !== 'alex' && gov !== 'beh') return json(res, 400, { error: 'محافظة مش معروفة' });
+      const vals = cleanTariff(b.values || {});
+      db.settings.tariffs = db.settings.tariffs || {};
+      db.settings.tariffs[gov] = vals;
+      db.settings.tariffsUpdatedAt = now();
+      db.settings.tariffsUpdatedBy = me.name;
+      await flush();
+      return json(res, 200, { ok: true, ...tariffState() });
+    }
+
+    /* الأبونية: تسجيل طلب اشتراك على السيرفر (مفيش دفع في التطبيق) */
+    if (p === '/api/subs' && req.method === 'POST') {
+      const b = await body(req);
+      const phone = normPhone(b.phone);
+      const zone = String(b.zone || '').trim();
+      const planId = String(b.planId || '').trim();
+      if (phone.length < 9) return json(res, 400, { error: 'رقم الموبايل مش صح' });
+      if (!zone || !planId) return json(res, 400, { error: 'اختار المنطقة والباقة' });
+      const key = phone + '|' + zone;
+      const had = db.subs[key];
+      db.subs[key] = {
+        id: had ? had.id : nextId('sub'),
+        phone, zone, planId,
+        name: String(b.name || (had && had.name) || '').slice(0, 60),
+        status: had && had.status === 'active' ? 'active' : 'requested',
+        createdAt: had ? had.createdAt : now(),
+        updatedAt: now(),
+      };
+      await flush();
+      return json(res, 200, { sub: db.subs[key], created: !had });
+    }
+    if (p === '/api/subs' && req.method === 'GET') {
+      const me = adminFrom(req, url);
+      if (!me) return json(res, 401, { error: 'مش مصرح' });
+      return json(res, 200, { subs: Object.values(db.subs).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)) });
+    }
+
+    /* لوحة التشغيل: أرقام السيرفر للمشرفين بس */
+    if (p === '/api/admin/board' && req.method === 'GET') {
+      const me = adminFrom(req, url);
+      if (!me) return json(res, 401, { error: 'لوحة التشغيل للمشرفين بس' });
+      const all = Object.values(db.rides);
+      const perCap = {};
+      for (const c of Object.values(db.captains)) {
+        const mine = all.filter((r) => r.captainId === c.id);
+        perCap[c.id] = { id: c.id, name: c.name, status: c.status || 'approved', ...captainSummary(mine, c.id) };
+      }
+      return json(res, 200, {
+        at: now(),
+        totals: captainSummary(all, '__none__'),
+        captains: Object.values(perCap).sort((a, b) => b.all.cash - a.all.cash),
+        subs: Object.keys(db.subs).length,
+        pendingCaptains: Object.values(db.captains).filter((c) => (c.status || 'approved') === 'pending').length,
+      });
+    }
+
+    /* استيراد اللي على التليفون مرة واحدة: بيقرا، مبيبدأش من صفر، ومبيمسحش حاجة.
+       أي تعارض بيتقال لصاحب المشروع بدل ما نختار بدلًا عنه. */
+    if (p === '/api/import/local' && req.method === 'POST') {
+      const b = await body(req);
+      const me = sysFrom(req, url, b);
+      if (!me) return json(res, 401, { error: 'الاستيراد لمدير النظام بس' });
+      const report = { tariffs: [], subs: 0, conflicts: [] };
+      const inTariffs = (b.tariffs && typeof b.tariffs === 'object') ? b.tariffs : {};
+      db.settings.tariffs = db.settings.tariffs || {};
+      for (const gov of ['alex', 'beh']) {
+        if (!inTariffs[gov]) continue;
+        if (db.settings.tariffs[gov]) {
+          const a = JSON.stringify(db.settings.tariffs[gov]);
+          const c = JSON.stringify(cleanTariff(inTariffs[gov]));
+          if (a !== c) report.conflicts.push({ kind: 'tariff', gov, server: db.settings.tariffs[gov], phone: inTariffs[gov] });
+          continue;
+        }
+        db.settings.tariffs[gov] = cleanTariff(inTariffs[gov]);
+        report.tariffs.push(gov);
+      }
+      const subsIn = Array.isArray(b.subs) ? b.subs : [];
+      for (const x of subsIn) {
+        const phone = normPhone(x && x.phone);
+        const zone = String((x && x.zone) || '').trim();
+        const planId = String((x && x.planId) || '').trim();
+        if (phone.length < 9 || !zone || !planId) continue;
+        const key = phone + '|' + zone;
+        if (db.subs[key]) { if (db.subs[key].planId !== planId) report.conflicts.push({ kind: 'sub', phone, zone, server: db.subs[key].planId, phoneValue: planId }); continue; }
+        db.subs[key] = { id: nextId('sub'), phone, zone, planId, name: String(x.name || '').slice(0, 60), status: 'requested', createdAt: now(), updatedAt: now(), imported: true };
+        report.subs++;
+      }
+      if (report.tariffs.length || report.subs) { db.settings.tariffsUpdatedBy = me.name; db.settings.tariffsUpdatedAt = now(); }
+      await flush();
+      return json(res, 200, report);
     }
 
     if (p === '/api/captains/pending/count') {
