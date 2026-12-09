@@ -590,7 +590,7 @@ const server = http.createServer(async (req, res) => {
           .map(publicRide);
         const mineRide = Object.values(db.rides)
           .find((r) => r.captainId === capMe.id && ['accepted', 'arrived', 'started'].includes(r.status));
-        sseSend(c, 'snapshot', { open, mine: mineRide ? publicRide(mineRide) : null });
+        sseSend(c, 'snapshot', { open, mine: mineRide ? publicRide(mineRide) : null, me: capMe.id });
       } else if (rideId && db.rides[rideId]) {
         sseSend(c, 'snapshot', { ride: publicRide(db.rides[rideId]) });
       }

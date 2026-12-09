@@ -3476,7 +3476,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (esC) { try { esC.close(); } catch (e) { } esC = null; }
     if (!API.on || !S.capS.token) return;
     esC = new EventSource(API.base + '/api/stream?role=captain&token=' + encodeURIComponent(S.capS.token) + '&corridor=' + encodeURIComponent(S.capS.corridor || ''));
-    esC.addEventListener('snapshot', function (e) { var d = JSON.parse(e.data); S.capS.rides = d.open || []; if ('mine' in d) S.capS.mine = d.mine || null; render(); });
+    esC.addEventListener('snapshot', function (e) { var d = JSON.parse(e.data); S.capS.rides = d.open || []; if ('mine' in d) S.capS.mine = d.mine || null; if (d.me) S.capS.id = d.me; render(); });
     esC.addEventListener('ride.created', function (e) {
       var r = JSON.parse(e.data);
       S.capS.rides = [r].concat((S.capS.rides || []).filter(function (x) { return x.id !== r.id; }));
@@ -3484,6 +3484,14 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     });
     esC.addEventListener('ride.updated', function (e) {
       var r = JSON.parse(e.data);
+      /* مشوار مقبول عليّ أنا (حتى لو اتقبل من جهاز تاني): يتحط في «مشواري» على طول */
+      var mineNow = ['accepted', 'arrived', 'started', 'completed'].indexOf(r.status) >= 0;
+      if (!S.capS.mine && mineNow && S.capS.id && r.captain && r.captain.id === S.capS.id) {
+        S.capS.mine = r;
+        S.capS.rides = (S.capS.rides || []).filter(function (x) { return x.id !== r.id; });
+        render();
+        return;
+      }
       S.capS.rides = (S.capS.rides || []).map(function (x) { return x.id === r.id ? r : x; });
       if (S.capS.mine && S.capS.mine.id === r.id) S.capS.mine = r;
       render();
