@@ -3497,6 +3497,9 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       render();
     });
   }
+  /* موافقة صور الكابتن: متشغّلة بـ ?consent=1 بس، لحد ما صاحب المشروع يوافق على الصيغة */
+  function consentOn() { return /[?&]consent=1/.test(location.search); }
+  var CONSENT_TEXT = 'عشان نراجع طلبك محتاجين صورتين: بطاقتك، وصورة لوحة التكتك. الصورتين بيشوفهم صاحب المشروع بس، عشان يتأكد إنك كابتن حقيقي قبل ما نفعّل حسابك. بيتخزنوا على سيرفر التطبيق، ومش بيظهروا لأي راكب، ومش بننشرهم ولا بنبيعهم لأي حد. لو طلبك اترفض أو حسابك اتقفل، الصور بتتشال. وتقدر تطلب مسح صورك في أي وقت، وبنمسحها. الراكب بيشوف اسمك ورقم لوحة تكتك، وبعد ما تقبل المشوار بيشوف رقم موبايلك عشان يتصل بيك، وإنت كمان بتشوف اسمه ورقمه عشان تلاقيه في الموقف.';
   function capStatus(r) {
     return { requested: 'في الموقف', accepted: 'قبلته', arrived: 'وصلت الموقف', started: 'ماشي', completed: 'خلص', cancelled: 'اتلغى', expired: 'انتهى' }[r.status] || r.status;
   }
@@ -3551,6 +3554,9 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         photoField('id', 'صورة البطاقة', S2.reg.idPhoto) +
         photoField('plate', 'صورة لوحة التكتك', S2.reg.platePhoto) +
         '<div class="h2 mt12">خطك</div><div class="corrchips">' + corrChips + '</div>' +
+        (consentOn() ? '<div class="h2 mt12">قبل ما تكمّل</div>' +
+          '<div class="note" style="text-align:right;line-height:1.8">' + CONSENT_TEXT + '</div>' +
+          '<button class="chip ' + (S2.reg.consent ? 'on' : '') + ' mt8" data-act="capConsent" data-v="1">' + (S2.reg.consent ? '✓ موافق على الكلام اللي فوق' : 'موافق على الكلام اللي فوق') + '</button>' : '') +
         (S2.err ? '<div class="stnfoot" style="color:#8c1d1d">' + S2.err + '</div>' : '') +
         '<button class="btn mt12" data-act="capRegGo">سجّل وافتح الشاشة</button>' +
         '<button class="btn ghost sm mt8" data-act="station">أنا راكب</button>' +
@@ -4311,9 +4317,11 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (act === 'adminReject') { adminDecide(v, 'reject'); return; }
     if (act === 'capMode') { go('capLive'); if (S.capS.token) captainLive(); return; }
     if (act === 'capRegCorr') { S.capS.reg.corridor = v; render(); return; }
+    if (act === 'capConsent') { S.capS.reg.consent = !S.capS.reg.consent; render(); return; }
     if (act === 'capRegGo') {
       var rg = S.capS.reg;
       if (!rg.name || !rg.phone || !rg.plate) { S.capS.err = 'كمّل الاسم والموبايل ورقم التكتك'; render(); return; }
+      if (consentOn() && !rg.consent) { S.capS.err = 'لازم توافق على الكلام المكتوب عن صورك الأول'; render(); return; }
       if (!rg.idPhoto || !rg.platePhoto) { S.capS.err = 'لازم صورة البطاقة وصورة لوحة التكتك'; render(); return; }
       apiPost('/api/captains', { name: rg.name, phone: rg.phone, plate: rg.plate, zone: C.LINE.area, corridor: rg.corridor, idPhoto: rg.idPhoto, platePhoto: rg.platePhoto })
         .then(function (j) {
