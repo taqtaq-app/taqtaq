@@ -609,6 +609,15 @@ const server = http.createServer(async (req, res) => {
       return fs.createReadStream(APP_FILE).pipe(res);
     }
 
+    // privacy policy page (plain public URL, needed for the Play listing)
+    if (p === '/privacy' || p === '/privacy.html') {
+      const pf = path.join(PUBLIC_DIR, 'privacy.html');
+      if (fs.existsSync(pf)) {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+        return fs.createReadStream(pf).pipe(res);
+      }
+    }
+
     // test client (rider/captain debug screens)
     const file = (p === '/' || p === '/test') ? '/index.html' : p;
     const full = path.join(PUBLIC_DIR, path.normalize(file).replace(/^(\.\.[/\\])+/, ''));
