@@ -424,6 +424,16 @@ const server = http.createServer(async (req, res) => {
 
     /* عدد الكباتن المستنيين موافقة: رقم بس، من غير أي اسم أو رقم أو صورة.
        للقراية العامة (تنبيه بيقرا من غير هيدرز)، ومفيش أي كتابة عليه. */
+    if (p === '/api/keepwarm') {
+      if (req.method === 'GET') {
+        if (!adminOk(req, url)) return json(res, 401, { error: 'مش مصرح' });
+        return json(res, 200, { minutes: keepWarmMinutes, last: keepWarmLast, url: PUBLIC_URL });
+      }
+      const b = await body(req);
+      if (!adminOk(req, url, b)) return json(res, 401, { error: 'مش مصرح' });
+      return json(res, 200, { minutes: scheduleKeepWarm(b.minutes), url: PUBLIC_URL });
+    }
+
     if (p === '/api/captains/pending/count') {
       if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'method' });
       const n = Object.values(db.captains).filter((c) => (c.status || 'approved') === 'pending').length;
@@ -659,7 +669,31 @@ setInterval(() => {
   }
 }, 15000).unref?.();
 
+/* إبقاء الخدمة صاحية: Render المجاني بينيم الخدمة بعد 15 دقيقة من غير زيارات،
+   وأول واحد يفتح التطبيق بعد النوم بيستنى إقلاع بارد. بينج كل 10 دقايق على عنوان
+   التطبيق نفسه بيمنع النوم، فالمستخدم (والمراجع في جوجل بلاي) بيلاقي التطبيق صاحي.
+   عدد الدقايق قابل للتغيير من /api/keepwarm من غير إعادة نشر. */
+const PUBLIC_URL = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || 'https://taqtaq.onrender.com';
+let keepWarmMinutes = Number(process.env.KEEPWARM_MINUTES == null ? 10 : process.env.KEEPWARM_MINUTES);
+let keepWarmTimer = null;
+let keepWarmLast = null;
+function keepWarmTick() {
+  const at = new Date().toISOString();
+  fetch(PUBLIC_URL + '/api/health')
+    .then((r) => r.text())
+    .then(() => { keepWarmLast = { at, ok: true }; })
+    .catch(() => { keepWarmLast = { at, ok: false }; });
+  if (pool) pool.query('select 1').catch(() => { });
+}
+function scheduleKeepWarm(minutes) {
+  if (keepWarmTimer) { clearInterval(keepWarmTimer); keepWarmTimer = null; }
+  keepWarmMinutes = Math.max(0, Number(minutes) || 0);
+  if (keepWarmMinutes > 0) keepWarmTimer = setInterval(keepWarmTick, keepWarmMinutes * 60000);
+  return keepWarmMinutes;
+}
+
 await initStore();
 server.listen(PORT, HOST, () => {
+  scheduleKeepWarm(keepWarmMinutes);
   console.log('طق طق server on http://' + HOST + ':' + PORT + '  (' + (pool ? 'postgres' : 'file ' + DB_FILE) + ')');
 });
