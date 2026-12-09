@@ -23,7 +23,7 @@ const APP_FILE = process.env.APP_FILE || path.join(ROOT, 'app.html');
 
 /* ---------------- store ---------------- */
 
-const empty = () => ({ captains: {}, rides: {}, suggestions: {}, lines: {}, photos: {}, seq: 0 });
+const empty = () => ({ captains: {}, rides: {}, suggestions: {}, lines: {}, photos: {}, admins: {}, sessions: {}, seq: 0 });
 let db = empty();
 
 /* Two backends behind the same calls:
@@ -38,7 +38,7 @@ let writeChain = Promise.resolve();
 
 function normalize(doc) {
   const d = doc && typeof doc === 'object' ? doc : empty();
-  for (const k of ['captains', 'rides', 'suggestions', 'lines', 'photos']) if (!d[k]) d[k] = {};
+  for (const k of ['captains', 'rides', 'suggestions', 'lines', 'photos', 'admins', 'sessions']) if (!d[k]) d[k] = {};
   if (!d.seq) d.seq = 0;
   return d;
 }
@@ -216,11 +216,59 @@ function applyCapLoc(ride, b) {
 
 /* ---------------- اقتراحات الخطوط ---------------- */
 
-function adminOk(req, url, b) {
-  if (!ADMIN_TOKEN) return false;
-  const t = (b && b.token) || url.searchParams.get('token') || req.headers['x-admin-token'] || '';
-  if (typeof t !== 'string' || t.length !== ADMIN_TOKEN.length) return false;
-  try { return crypto.timingSafeEqual(Buffer.from(t), Buffer.from(ADMIN_TOKEN)); } catch { return false; }
+/* ---------- هوية المشرف ----------
+   كل مشرف ليه حساب باسم وباسورد، والجلسة بتدوم 12 ساعة. كل عملية إدارية بتتسجل
+   باسم اللي عملها، عشان يبقى فيه مسؤول عن كل قرار.
+   مفتاح المالك القديم (ADMIN_TOKEN) لسه شغال كطريق طوارئ، وبيتسجل باسم «المالك». */
+const SESSION_HOURS = 12;
+
+function hashPass(pw, salt) { return crypto.scryptSync(String(pw), String(salt), 32).toString('hex'); }
+function sha(t) { return crypto.createHash('sha256').update(String(t)).digest('hex'); }
+function same(a, b) {
+  const x = Buffer.from(String(a)); const y = Buffer.from(String(b));
+  if (x.length !== y.length) return false;
+  try { return crypto.timingSafeEqual(x, y); } catch { return false; }
+}
+
+function adminFrom(req, url, b) {
+  const t = String((b && b.token) || url.searchParams.get('token') || req.headers['x-admin-token'] || '');
+  if (!t) return null;
+  const sess = db.sessions[sha(t)];
+  if (sess && Number(sess.expiresAt) > Date.now()) {
+    const a = db.admins[sess.adminId];
+    if (a && a.active !== false) return { id: a.id, name: a.name, user: a.user, via: 'login' };
+  }
+  if (ADMIN_TOKEN && same(t, ADMIN_TOKEN)) return { id: 'owner', name: 'المالك', user: 'owner', via: 'legacy' };
+  return null;
+}
+function adminOk(req, url, b) { return !!adminFrom(req, url, b); }
+
+function makeAdmin(user, name, password) {
+  const u = String(user || '').trim().toLowerCase();
+  const nm = String(name || '').trim();
+  const pw = String(password || '');
+  if (!/^[a-z0-9._-]{3,32}$/.test(u)) throw new Error('اسم المستخدم بحروف إنجليزي وأرقام من ٣ لـ ٣٢');
+  if (nm.length < 3) throw new Error('اكتب اسم المشرف');
+  if (pw.length < 8) throw new Error('الباسورد ٨ حروف على الأقل');
+  const dup = Object.values(db.admins).find((a) => a.user === u);
+  if (dup) throw new Error('اسم المستخدم ده موجود');
+  const id = nextId('adm');
+  const salt = crypto.randomBytes(16).toString('hex');
+  db.admins[id] = { id, user: u, name: nm, salt, hash: hashPass(pw, salt), createdAt: now(), active: true };
+  return db.admins[id];
+}
+function adminLogin(user, password) {
+  const u = String(user || '').trim().toLowerCase();
+  const a = Object.values(db.admins).find((x) => x.user === u);
+  if (!a || a.active === false) return null;
+  if (!same(hashPass(password, a.salt), a.hash)) return null;
+  const t = token() + token();
+  db.sessions[sha(t)] = { adminId: a.id, createdAt: now(), expiresAt: Date.now() + SESSION_HOURS * 3600e3 };
+  /* الجلسات القديمة بتتشال عشان الملف ما يكبرش */
+  const cut = Date.now() - 24 * 3600e3;
+  for (const [k, v] of Object.entries(db.sessions)) if (Number(v.expiresAt) < cut) delete db.sessions[k];
+  a.lastLoginAt = now();
+  return { token: t, admin: { id: a.id, name: a.name, user: a.user }, expiresAt: db.sessions[sha(t)].expiresAt };
 }
 
 function createSuggestion(input) {
@@ -434,6 +482,61 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { minutes: scheduleKeepWarm(b.minutes), url: PUBLIC_URL });
     }
 
+    if (p === '/api/admin/login' && req.method === 'POST') {
+      const b = await body(req);
+      const r = adminLogin(b.user, b.password);
+      if (!r) return json(res, 401, { error: 'اسم المستخدم أو الباسورد مش صح' });
+      await flush();
+      return json(res, 200, r);
+    }
+
+    if (p === '/api/admin/me' && req.method === 'GET') {
+      const me = adminFrom(req, url);
+      if (!me) return json(res, 401, { error: 'مش مصرح' });
+      return json(res, 200, { admin: me, admins: Object.values(db.admins).map((a) => ({ id: a.id, user: a.user, name: a.name, createdAt: a.createdAt, lastLoginAt: a.lastLoginAt || null, active: a.active !== false })) });
+    }
+
+    if (p === '/api/admin/accounts' && req.method === 'POST') {
+      const b = await body(req);
+      const me = adminFrom(req, url, b);
+      if (!me) return json(res, 401, { error: 'مش مصرح' });
+      const a = makeAdmin(b.user, b.name, b.password);
+      await flush();
+      return json(res, 201, { admin: { id: a.id, user: a.user, name: a.name }, by: me.name });
+    }
+
+    if (p === '/api/admin/logout' && req.method === 'POST') {
+      const b = await body(req);
+      const t = String(b.token || '');
+      if (t && db.sessions[sha(t)]) { delete db.sessions[sha(t)]; await flush(); }
+      return json(res, 200, { ok: true });
+    }
+
+    /* مشاوير الكابتن نفسه وبس: التوكن بتاعه هو اللي بيحدد مين هو */
+    if (p === '/api/captain/rides' && req.method === 'GET') {
+      const t = String(url.searchParams.get('token') || req.headers['x-captain-token'] || '');
+      const cap = Object.values(db.captains).find((c) => c.token && c.token === t);
+      if (!cap) return json(res, 403, { error: 'كابتن مش معروف' });
+      const mine = Object.values(db.rides)
+        .filter((r) => r.captainId === cap.id)
+        .sort((a, b2) => (a.createdAt < b2.createdAt ? 1 : -1))
+        .slice(0, 300)
+        .map((r) => ({
+          id: r.id, status: r.status, ts: r.createdAt, updatedAt: r.updatedAt,
+          from: r.from, to: r.to, stop: r.stop || r.to, corridor: r.corridor || '',
+          km: r.km, fare: r.fare, fareMode: r.fareMode || '', option: r.option,
+          riderName: r.riderName, captainName: cap.name,
+        }));
+      /* الطلبات اللي عدّت من غير ما حد يقبلها على خط الكابتن: ده الرقم اللي بيقوله
+         هل فتح الشاشة بينفع ولا لأ. على مستوى الخط، مش على مستوى شخصه. */
+      const expired = Object.values(db.rides)
+        .filter((r) => r.status === 'expired' && (!cap.corridor || r.corridor === cap.corridor))
+        .sort((a, b2) => (a.createdAt < b2.createdAt ? 1 : -1))
+        .slice(0, 300)
+        .map((r) => ({ id: r.id, ts: r.createdAt, from: r.from, to: r.to, corridor: r.corridor || '' }));
+      return json(res, 200, { captain: { id: cap.id, name: cap.name, corridor: cap.corridor || '' }, rides: mine, expiredOnCorridor: expired });
+    }
+
     if (p === '/api/captains/pending/count') {
       if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'method' });
       const n = Object.values(db.captains).filter((c) => (c.status || 'approved') === 'pending').length;
@@ -474,8 +577,11 @@ const server = http.createServer(async (req, res) => {
       if (req.method !== 'POST') return json(res, 405, { error: 'method' });
       const b = await body(req);
       if (!adminOk(req, url, b)) return json(res, 401, { error: 'مش مصرح' });
+      const who = adminFrom(req, url, b);
       cap.status = cm[2] === 'approve' ? 'approved' : 'rejected';
       cap.decidedAt = now();
+      cap.decidedBy = who ? who.name : '';
+      cap.decidedVia = who ? who.via : '';
       cap.reason = String(b.reason || '');
       await flush();
       return json(res, 200, { captain: { id: cap.id, name: cap.name, status: cap.status } });
@@ -495,9 +601,9 @@ const server = http.createServer(async (req, res) => {
 
       if (!action && req.method === 'GET') {
         const t = url.searchParams.get('token');
-        if (t && t !== ride.riderToken && t !== (ride.captainId && db.captains[ride.captainId]?.token)) {
-          return json(res, 403, { error: 'مش مصرح' });
-        }
+        const isRider = !!t && t === ride.riderToken;
+        const isCaptain = !!t && !!ride.captainId && db.captains[ride.captainId]?.token === t;
+        if (!isRider && !isCaptain && !adminFrom(req, url)) return json(res, 403, { error: 'مش مصرح' });
         return json(res, 200, { ride: publicRide(ride) });
       }
 

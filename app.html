@@ -2722,7 +2722,133 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<div style="padding:12px 16px 16px"><button class="btn accent" data-act="finishTrip">تم</button></div></div>';
   }
 
+  /* ---------- سجل مشاوير الكابتن ----------
+     الكابتن بيشوف مشاويره هو بس: السيرفر بيرجّع اللي عليه هو، والتوكن بتاعه هو اللي بيحدد.
+     الأرقام كلها كاش قبضه بإيده — التطبيق مش بيمسك فلوس ولا بيدين حد. */
+
+  function capToken() {
+    try { return localStorage.getItem('tt_cap_token') || ''; } catch (e) { return ''; }
+  }
+
+  function capLogLoad() {
+    var t = capToken();
+    if (!t) return;
+    S.capLog.loading = true;
+    S.capLog.err = '';
+    render();
+    apiGet('/api/captain/rides?token=' + encodeURIComponent(t)).then(function (j) {
+      S.capLog.loading = false;
+      S.capLog.loaded = true;
+      S.capLog.rides = j.rides || [];
+      S.capLog.expired = j.expiredOnCorridor || [];
+      S.capLog.corridor = (j.captain && j.captain.corridor) || '';
+      render();
+    }).catch(function (e) {
+      S.capLog.loading = false;
+      S.capLog.loaded = true;
+      S.capLog.err = (e && e.message) ? e.message : 'مش عارف أجيب المشاوير دلوقتي';
+      render();
+    });
+  }
+
+  function capLogFrom(win) {
+    var d = new Date();
+    if (win === 'week') return Date.now() - 7 * 864e5;
+    if (win === 'month') return new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  }
+
+  function capLogDateLabel(ts) {
+    var d = new Date(ts);
+    var days = ['الأحد', 'الاتنين', 'التلاتا', 'الأربعا', 'الخميس', 'الجمعة', 'السبت'];
+    var months = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+    return days[d.getDay()] + ' ' + d.getDate() + ' ' + months[d.getMonth()];
+  }
+
+  function capLogStatusLabel(st) {
+    if (st === 'completed') return 'خلص';
+    if (st === 'cancelled') return 'اتلغى';
+    if (st === 'expired') return 'محدش قبله';
+    if (st === 'accepted') return 'قبلته';
+    if (st === 'arrived') return 'وصلت';
+    if (st === 'started') return 'ماشي';
+    return 'طلب';
+  }
+
+  function capLogScreen() {
+    var L = S.capLog;
+    var win = L.win || 'today';
+    var from = capLogFrom(win);
+    var rides = (L.rides || []).filter(function (r) { return (r.ts || 0) >= from; });
+    var expired = (L.expired || []).filter(function (r) { return (r.ts || 0) >= from; });
+
+    var done = rides.filter(function (r) { return r.status === 'completed'; });
+    var cancelled = rides.filter(function (r) { return r.status === 'cancelled'; });
+    var cash = done.reduce(function (a, r) { return a + (r.fare || 0); }, 0);
+    var agreed = done.filter(function (r) { return r.fareMode === 'agree' || !r.fare; }).length;
+
+    var byDay = {};
+    rides.forEach(function (r) {
+      var k = C.dayKey(r.ts);
+      if (!byDay[k]) byDay[k] = { day: k, ts: r.ts, n: 0, sum: 0 };
+      byDay[k].n++;
+      if (r.status === 'completed' && r.fare) byDay[k].sum += r.fare;
+    });
+    var days = Object.keys(byDay).sort().reverse().map(function (k) { return byDay[k]; });
+
+    var wins = [['today', 'النهاردة'], ['week', '٧ أيام'], ['month', 'الشهر ده']];
+
+    var head = '<div class="govtabs">' + wins.map(function (w) {
+      return '<button class="' + (win === w[0] ? 'on' : '') + '" data-act="capLogWin" data-v="' + w[0] + '">' + w[1] + '</button>';
+    }).join('') + '</div>';
+
+    var stats = '<div class="stats">' +
+      '<div class="stat wide"><div class="k">كاش في إيدك (مشاوير خلصت)</div><div class="v">' + C.moneyShort(cash) + '</div></div>' +
+      '<div class="stat"><div class="k">مشاوير خلصت</div><div class="v">' + done.length + '</div></div>' +
+      '<div class="stat"><div class="k">اتلغت</div><div class="v">' + cancelled.length + '</div></div>' +
+      '<div class="stat"><div class="k">طلبات محدش قبلها على خطك</div><div class="v">' + expired.length + '</div></div>' +
+      '</div>';
+
+    var note = '<div class="note">الأرقام دي كاش قبضته إيدك من الراكب. التطبيق مش بيمسك فلوس ومش بيدين حد.' +
+      (agreed ? '<br>منها ' + agreed + ' مشوار بالاتفاق من غير سعر ثابت، مش محسوب في الكاش.' : '') + '</div>';
+
+    var dayRows = days.length ? days.map(function (d) {
+      return '<div class="lrow"><div class="main"><div class="t">' + capLogDateLabel(d.ts) + '</div>' +
+        '<div class="s">' + d.n + ' مشوار</div></div>' +
+        '<div class="amt">' + C.moneyShort(d.sum) + '</div></div>';
+    }).join('') : '';
+
+    var rideRows = rides.length ? rides.map(function (r) {
+      var badge = r.status === 'completed' ? '' : ' · ' + capLogStatusLabel(r.status);
+      return '<div class="lrow"><div class="main"><div class="t">' + r.from + ' ← ' + r.to + '</div>' +
+        '<div class="s">' + capLogDateLabel(r.ts) + ' · ' + C.clockLabel(r.ts) + badge + '</div></div>' +
+        '<div class="amt">' + (r.fare ? C.moneyShort(r.fare) : 'بالاتفاق') + '</div></div>';
+    }).join('') : '';
+
+    var empty = '<div class="empty">لسه مفيش مشاوير على حسابك في ' + (win === 'today' ? 'النهاردة' : win === 'week' ? 'آخر ٧ أيام' : 'الشهر ده') + '.<br>' +
+      'أول ما تقبل مشوار وتخلصه، هيظهر هنا بالتاريخ والأجرة.<br>' +
+      'لو فتحت شاشة الكابتن وسبتها مفتوحة، الطلبات اللي على خطك هتوصلك.</div>';
+
+    var body;
+    if (L.loading && !L.loaded) body = '<div class="empty">بنحمّل مشاويرك…</div>';
+    else if (L.err) body = '<div class="note" style="color:#b3261e">' + L.err + '<br><button class="btn ghost sm mt8" data-act="capLogReload">جرّب تاني</button></div>';
+    else if (!rides.length) body = empty;
+    else body = (dayRows ? '<div class="h2">كل يوم لوحده</div>' + dayRows : '') +
+      '<div class="h2">المشاوير</div>' + rideRows;
+
+    if (!L.loaded && !L.loading) setTimeout(capLogLoad, 0);
+
+    return '<div class="scr">' + topbar('سجل المشاوير', { back: false }) +
+      '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
+      '<div class="h1">مشاويرك إنت</div>' +
+      '<div class="muted">الكابتن بيشوف مشاويره هو بس، مش مشاوير غيره.</div>' +
+      '<div class="mt12">' + head + '</div>' +
+      stats + note + body +
+      '</div>' + bnav('history') + menuSheet() + '</div>';
+  }
+
   function history() {
+    if (capToken()) return capLogScreen();
     var rides = store.rides.slice().reverse();
     var today = store.rides.filter(function (r) { return C.dayKey(r.ts) === C.todayKey(); });
     var sum = today.reduce(function (a, r) { return a + r.fare; }, 0);
@@ -4081,7 +4207,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (!S.sugg) {
       var t = '';
       try { t = localStorage.getItem('tt_admin_token') || ''; } catch (e) { }
-      S.sugg = { name: '', from: '', stops: '', note: '', phone: '', busy: false, msg: '', err: '', token: t, list: null, lines: null, loading: false, adminErr: '' };
+      S.sugg = { name: '', from: '', stops: '', note: '', phone: '', busy: false, msg: '', err: '', token: t, list: null, lines: null, loading: false, adminErr: '', user: '', pass: '', who: '', legacy: false, loggingIn: false };
     }
     return S.sugg;
   }
@@ -4136,6 +4262,26 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       render();
     }).catch(function (e) {
       g.busy = false; g.err = e.message; render();
+    });
+  }
+
+  function adminLogin() {
+    var g = sgState();
+    if (g.loggingIn) return;
+    if (!g.user || !g.pass) { g.adminErr = 'اكتب اسم المستخدم والباسورد'; render(); return; }
+    g.loggingIn = true; g.adminErr = '';
+    render();
+    apiPost('/api/admin/login', { user: g.user, password: g.pass }).then(function (j) {
+      g.loggingIn = false;
+      g.token = j.token || '';
+      g.who = (j.admin && j.admin.name) || '';
+      g.pass = '';
+      try { localStorage.setItem('tt_admin_token', g.token); } catch (e) { }
+      adminLoad();
+    }).catch(function (e) {
+      g.loggingIn = false;
+      g.adminErr = e.message || 'مش قادر أدخل';
+      render();
     });
   }
 
@@ -4205,10 +4351,17 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       return '<div class="scr">' + topbar('مراجعة الاقتراحات') +
         '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
         '<div class="h1">لوحة المراجعة</div>' +
-        '<div class="muted">الشاشة دي لصاحب المشروع بس. اكتب مفتاح المراجعة مرة واحدة، وهيفضل محفوظ على الجهاز ده لوحده.</div>' +
-        '<div class="field mt12"><span class="fl">مفتاح المراجعة</span><input class="in" data-field="sg:token" value="" placeholder="ADMIN KEY"></div>' +
-        (g.adminErr ? '<div class="note" style="color:#b3261e">' + sgEsc(g.adminErr) + '</div>' : '') +
-        '<button class="btn mt12" data-act="adminLoad">' + (g.loading ? 'بيحمّل…' : 'دخول') + '</button>' +
+        '<div class="muted">الشاشة دي للمشرفين بس. كل واحد ليه حساب باسمه، وكل قرار بيتسجل باسم اللي عمله.</div>' +
+        (g.legacy
+          ? '<div class="field mt12"><span class="fl">مفتاح المالك القديم</span><input class="in" data-field="sg:token" value="" placeholder="ADMIN KEY"></div>' +
+            (g.adminErr ? '<div class="note" style="color:#b3261e">' + sgEsc(g.adminErr) + '</div>' : '') +
+            '<button class="btn mt12" data-act="adminLoad">' + (g.loading ? 'بيحمّل…' : 'دخول') + '</button>' +
+            '<button class="btn ghost sm mt8" data-act="adminLegacyOff">رجوع لدخول المشرفين</button>'
+          : '<div class="field mt12"><span class="fl">اسم المستخدم</span><input class="in" dir="ltr" data-field="sg:user" value="' + sgEsc(g.user || '') + '" placeholder="name"></div>' +
+            '<div class="field"><span class="fl">الباسورد</span><input class="in" dir="ltr" type="password" data-field="sg:pass" value="" placeholder="••••••••"></div>' +
+            (g.adminErr ? '<div class="note" style="color:#b3261e">' + sgEsc(g.adminErr) + '</div>' : '') +
+            '<button class="btn mt12" data-act="adminLogin">' + (g.loggingIn ? 'بيدخل…' : 'دخول') + '</button>' +
+            '<button class="btn ghost sm mt8" data-act="adminLegacyOn">معايا مفتاح المالك القديم</button>') +
         '<button class="btn ghost sm mt8" data-act="station">رجوع</button>' +
         '</div></div>';
     }
@@ -4347,6 +4500,9 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       return;
     }
     if (act === 'adminLoad') { adminLoad(); return; }
+    if (act === 'adminLegacyOn') { S.sugg.legacy = true; S.sugg.adminErr = ''; render(); return; }
+    if (act === 'adminLegacyOff') { S.sugg.legacy = false; S.sugg.adminErr = ''; render(); return; }
+    if (act === 'adminLogin') { adminLogin(); return; }
     if (act === 'adminCapOk') { adminCapDecide(v, 'approve'); return; }
     if (act === 'adminCapNo') { adminCapDecide(v, 'reject'); return; }
     if (act === 'adminApprove') { adminDecide(v, 'approve'); return; }
@@ -4757,6 +4913,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     }
     if (act === 'home') { go('home'); return; }
     if (act === 'history') { go('history'); return; }
+    if (act === 'capLogWin') { S.capLog.win = v || 'today'; render(); return; }
+    if (act === 'capLogReload') { S.capLog.loaded = false; S.capLog.err = ''; capLogLoad(); return; }
     if (act === 'subs') { go('subs'); return; }
     if (act === 'tariff') { S.tariffGov = S.gov; go('tariff'); return; }
     if (act === 'drivers') { go('drivers'); return; }
@@ -4974,6 +5132,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       banner: null, onlineSearch: null, onlineRoute: null, geo: '',
       cap: { km: 0, running: false, lat: null, lon: null, acc: null, wake: false, last: null, err: '', watchId: null },
       menuOpen: false, toast: '', nd: { gov: 'alex', zone: 'downtown' },
+      capLog: { loading: false, loaded: false, rides: [], expired: [], corridor: '', err: '', win: 'today' },
       ovl: null, promo: '', promoInput: '', routeChoice: 'fast', detailRide: null, comment: '', shareText: '', reqId: null,
       line: { corridor: null, stop: null }, capCorr: null,
       srv: { rideId: null, token: null, ride: null },
