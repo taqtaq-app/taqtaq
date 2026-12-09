@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.taqtaq.app",
+      "sha256_cert_fingerprints": [
+        "68:8C:98:FD:A2:60:54:04:A8:57:E0:E6:58:59:E7:B8:F8:CB:3C:66:54:B0:65:E1:1F:4F:4F:45:B2:DF:3F:4E"
+      ]
+    }
+  }
+]

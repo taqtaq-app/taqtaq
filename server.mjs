@@ -612,6 +612,15 @@ const server = http.createServer(async (req, res) => {
       return fs.createReadStream(APP_FILE).pipe(res);
     }
 
+    // Digital Asset Links: needed so the Android app opens the site full-screen (no address bar)
+    if (p === '/.well-known/assetlinks.json') {
+      const af = path.join(PUBLIC_DIR, '.well-known', 'assetlinks.json');
+      if (fs.existsSync(af)) {
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+        return fs.createReadStream(af).pipe(res);
+      }
+    }
+
     // privacy policy page (plain public URL, needed for the Play listing)
     if (p === '/privacy' || p === '/privacy.html') {
       const pf = path.join(PUBLIC_DIR, 'privacy.html');
@@ -625,7 +634,10 @@ const server = http.createServer(async (req, res) => {
     const file = (p === '/' || p === '/test') ? '/index.html' : p;
     const full = path.join(PUBLIC_DIR, path.normalize(file).replace(/^(\.\.[/\\])+/, ''));
     if (fs.existsSync(full) && fs.statSync(full).isFile()) {
-      const type = full.endsWith('.html') ? 'text/html; charset=utf-8'
+      const type = full.endsWith('.webmanifest') ? 'application/manifest+json; charset=utf-8'
+        : full.endsWith('.json') ? 'application/json; charset=utf-8'
+        : full.endsWith('.png') ? 'image/png'
+        : full.endsWith('.html') ? 'text/html; charset=utf-8'
         : full.endsWith('.css') ? 'text/css; charset=utf-8'
         : full.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'application/octet-stream';
       res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' });
