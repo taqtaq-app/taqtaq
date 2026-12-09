@@ -205,7 +205,9 @@ async function body(req) {
   let size = 0;
   for await (const c of req) {
     size += c.length;
-    if (size > 64 * 1024) throw new Error('too large');
+    /* سقف جسم الطلب: لازم يستوعب صورتين (البطاقة واللوحة). كل صورة بحد أقصى
+       PHOTO_MAX، والصورتين مع بعض بيقربوا 1.8 ميجا، فالسقف 3 ميجا. */
+    if (size > 3 * 1024 * 1024) throw new Error('الطلب أكبر من المسموح، جرّب صور أصغر');
     chunks.push(c);
   }
   if (!chunks.length) return {};
