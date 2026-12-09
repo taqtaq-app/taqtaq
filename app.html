@@ -2791,7 +2791,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var L = S.capLog;
     var win = L.win || 'today';
     var from = capLogFrom(win);
-    var when = function (r) { return r.createdAt || r.ts || 0; };
+    var when = function (r) { return Date.parse(r.createdAt || r.ts || 0) || 0; };
     var rides = (L.rides || []).filter(function (r) { return when(r) >= from; });
     var missed = (L.missed || []).filter(function (r) { return when(r) >= from; });
 
