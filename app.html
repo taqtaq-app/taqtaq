@@ -3408,7 +3408,14 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (!API.base || API.base === 'null' || location.protocol === 'file:') { API.checked = true; return; }
     fetch(API.base + '/api/health', { cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) { API.on = !!(j && j.ok); API.checked = true; restoreRiderRide(); render(); })
+      .then(function (j) {
+        API.on = !!(j && j.ok); API.checked = true;
+        restoreRiderRide();
+        render();
+        /* كابتن فتح الشاشة على طول (من الكود أو بعد تحديث الصفحة): لازم يتوصل
+           بالسيرفر بعد ما نعرف إنه شغال، وإلا الشاشة تفضل فاضية وهو مستني. */
+        if (S.screen === 'capLive' && S.capS && S.capS.token) captainLive();
+      })
       .catch(function () { API.on = false; API.checked = true; });
   }
   function apiPost(path, body) {
