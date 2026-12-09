@@ -195,11 +195,21 @@ function captainSummary(list, capId) {
   return { today: win(today), week: win(week), month: win(month), all: win(0) };
 }
 
-function markDelivered(ride, capId) {
-  if (!ride || !capId || ride.status !== 'requested') return;
-  if (!ride.deliveries) ride.deliveries = {};
-  if (!ride.deliveries[capId]) { ride.deliveries[capId] = now(); save(); }
+/* لكل طلب ولكل كابتن: اتسلم له إمتى، شافه، مسّيه، ولا كان مش قادر يرد.
+   ده اللي بيتبني عليه «محدش قبله» وتقييم الكابتن بعدين. */
+function offerTo(ride, capId) {
+  if (!ride || !capId || ride.status !== 'requested') return null;
+  ride.offers = ride.offers || {};
+  ride.deliveries = ride.deliveries || {};
+  if (!ride.offers[capId]) {
+    const at = now();
+    ride.offers[capId] = { offeredAt: at, seenAt: null, unableAt: null, unableNote: '', ignoredAt: null };
+    ride.deliveries[capId] = at;
+    save();
+  }
+  return ride.offers[capId];
 }
+function markDelivered(ride, capId) { offerTo(ride, capId); }
 function deliverToConnected(ride) {
   for (const c of [...clients]) {
     if (c.role === 'captain' && c.captainId && sameCorridor(c, ride.corridor)) markDelivered(ride, c.captainId);
@@ -296,20 +306,31 @@ function same(a, b) {
   try { return crypto.timingSafeEqual(x, y); } catch { return false; }
 }
 
+/* صلاحيتين للمشرفين، منفصلين: مدير التشغيل بيشوف المشاوير والكباتن والموافقات،
+   ومدير النظام هو الوحيد اللي بيلمس الصلاحيات والإعدادات الحساسة. صاحب المشروع
+   بمفتاحه القديم فوق الاتنين. */
+const ADMIN_ROLES = { ops: 'مدير تشغيل', sys: 'مدير النظام' };
 function adminFrom(req, url, b) {
   const t = String((b && b.token) || url.searchParams.get('token') || req.headers['x-admin-token'] || '');
   if (!t) return null;
   const sess = db.sessions[sha(t)];
   if (sess && Number(sess.expiresAt) > Date.now()) {
     const a = db.admins[sess.adminId];
-    if (a && a.active !== false) return { id: a.id, name: a.name, user: a.user, via: 'login' };
+    if (a && a.active !== false) return { id: a.id, name: a.name, user: a.user, role: a.role === 'sys' ? 'sys' : 'ops', via: 'login' };
   }
-  if (ADMIN_TOKEN && same(t, ADMIN_TOKEN)) return { id: 'owner', name: 'المالك', user: 'owner', via: 'legacy' };
+  if (ADMIN_TOKEN && same(t, ADMIN_TOKEN)) return { id: 'owner', name: 'المالك', user: 'owner', role: 'sys', via: 'legacy', owner: true };
+  return null;
+}
+/* الإعدادات الحساسة وإنشاء المشرفين: مدير النظام أو صاحب المشروع بس */
+function sysFrom(req, url, b) {
+  const me = adminFrom(req, url, b);
+  if (!me) return null;
+  if (me.via === 'legacy' || me.role === 'sys') return me;
   return null;
 }
 function adminOk(req, url, b) { return !!adminFrom(req, url, b); }
 
-function makeAdmin(user, name, password) {
+function makeAdmin(user, name, password, role) {
   const u = String(user || '').trim().toLowerCase();
   const nm = String(name || '').trim();
   const pw = String(password || '');
@@ -318,9 +339,10 @@ function makeAdmin(user, name, password) {
   if (pw.length < 8) throw new Error('الباسورد ٨ حروف على الأقل');
   const dup = Object.values(db.admins).find((a) => a.user === u);
   if (dup) throw new Error('اسم المستخدم ده موجود');
+  const rl = role === 'sys' ? 'sys' : 'ops';
   const id = nextId('adm');
   const salt = crypto.randomBytes(16).toString('hex');
-  db.admins[id] = { id, user: u, name: nm, salt, hash: hashPass(pw, salt), createdAt: now(), active: true };
+  db.admins[id] = { id, user: u, name: nm, role: rl, salt, hash: hashPass(pw, salt), createdAt: now(), active: true };
   return db.admins[id];
 }
 function adminLogin(user, password) {
@@ -334,7 +356,7 @@ function adminLogin(user, password) {
   const cut = Date.now() - 24 * 3600e3;
   for (const [k, v] of Object.entries(db.sessions)) if (Number(v.expiresAt) < cut) delete db.sessions[k];
   a.lastLoginAt = now();
-  return { token: t, admin: { id: a.id, name: a.name, user: a.user }, expiresAt: db.sessions[sha(t)].expiresAt };
+  return { token: t, admin: { id: a.id, name: a.name, user: a.user, role: a.role === 'sys' ? 'sys' : 'ops', roleLabel: ADMIN_ROLES[a.role === 'sys' ? 'sys' : 'ops'] }, expiresAt: db.sessions[sha(t)].expiresAt };
 }
 
 function createSuggestion(input) {
@@ -498,6 +520,7 @@ function createRide(input) {
     captainId: null,
     riderToken: token(),
     deliveries: {},
+    offers: {},
     createdAt: now(),
     updatedAt: now(),
     history: [{ status: 'requested', at: now(), by: 'rider' }],
@@ -548,7 +571,7 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { minutes: keepWarmMinutes, last: keepWarmLast, url: PUBLIC_URL });
       }
       const b = await body(req);
-      if (!adminOk(req, url, b)) return json(res, 401, { error: 'مش مصرح' });
+      if (!sysFrom(req, url, b)) return json(res, 401, { error: 'الإعدادات دي لمدير النظام بس' });
       return json(res, 200, { minutes: scheduleKeepWarm(b.minutes), url: PUBLIC_URL });
     }
 
@@ -563,16 +586,22 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/admin/me' && req.method === 'GET') {
       const me = adminFrom(req, url);
       if (!me) return json(res, 401, { error: 'مش مصرح' });
-      return json(res, 200, { admin: me, admins: Object.values(db.admins).map((a) => ({ id: a.id, user: a.user, name: a.name, createdAt: a.createdAt, lastLoginAt: a.lastLoginAt || null, active: a.active !== false })) });
+      const can = me.via === 'legacy' || me.role === 'sys';
+      return json(res, 200, {
+        admin: me,
+        roleLabel: me.via === 'legacy' ? 'صاحب المشروع' : ADMIN_ROLES[me.role],
+        canManageAdmins: can,
+        admins: can ? Object.values(db.admins).map((a) => ({ id: a.id, user: a.user, name: a.name, role: a.role === 'sys' ? 'sys' : 'ops', roleLabel: ADMIN_ROLES[a.role === 'sys' ? 'sys' : 'ops'], createdAt: a.createdAt, lastLoginAt: a.lastLoginAt || null, active: a.active !== false })) : [],
+      });
     }
 
     if (p === '/api/admin/accounts' && req.method === 'POST') {
       const b = await body(req);
-      const me = adminFrom(req, url, b);
-      if (!me) return json(res, 401, { error: 'مش مصرح' });
-      const a = makeAdmin(b.user, b.name, b.password);
+      const me = sysFrom(req, url, b);
+      if (!me) return json(res, 401, { error: 'إنشاء المشرفين لمدير النظام بس' });
+      const a = makeAdmin(b.user, b.name, b.password, b.role);
       await flush();
-      return json(res, 201, { admin: { id: a.id, user: a.user, name: a.name }, by: me.name });
+      return json(res, 201, { admin: { id: a.id, user: a.user, name: a.name, role: a.role }, by: me.name });
     }
 
     if (p === '/api/admin/logout' && req.method === 'POST') {
@@ -594,6 +623,7 @@ const server = http.createServer(async (req, res) => {
         .map((r) => ({
           id: r.id, status: r.status,
           createdAt: r.createdAt, deliveredAt: (r.deliveries || {})[cap.id] || null,
+          offer: (r.offers || {})[cap.id] || null,
           acceptedAt: r.acceptedAt || null, endedAt: r.endedAt || null, updatedAt: r.updatedAt,
           from: r.from, to: r.to, stop: r.stop || r.to, corridor: r.corridor || '',
           km: r.km, fare: r.fare, fareMode: r.fareMode || '', option: r.option,
@@ -605,9 +635,32 @@ const server = http.createServer(async (req, res) => {
         .filter((r) => r.status === 'expired' && r.deliveries && r.deliveries[cap.id])
         .sort((a, b2) => (a.createdAt < b2.createdAt ? 1 : -1))
         .slice(0, 300)
-        .map((r) => ({ id: r.id, ts: r.createdAt, deliveredAt: r.deliveries[cap.id], from: r.from, to: r.to, corridor: r.corridor || '' }));
+        .map((r) => ({ id: r.id, ts: r.createdAt, deliveredAt: r.deliveries[cap.id], offer: (r.offers || {})[cap.id] || null, from: r.from, to: r.to, corridor: r.corridor || '' }));
       const allMine = Object.values(db.rides).filter((r) => r.captainId === cap.id);
       return json(res, 200, { captain: { id: cap.id, name: cap.name, corridor: cap.corridor || '' }, rides: mine, missed, summary: captainSummary(allMine, cap.id) });
+    }
+
+    /* الكابتن بيقول للسيرفر: شفت الطلب، أو مش قادر أرد */
+    if (p === '/api/captain/ride-event' && req.method === 'POST') {
+      const b = await body(req);
+      const cap = Object.values(db.captains).find((c) => c.token && c.token === String(b.token || ''));
+      if (!cap) return json(res, 403, { error: 'كابتن مش معروف' });
+      const ride = db.rides[String(b.rideId || '')];
+      if (!ride) return json(res, 404, { error: 'مفيش مشوار بالرقم ده' });
+      const kind = String(b.kind || '');
+      if (kind !== 'seen' && kind !== 'unable') return json(res, 400, { error: 'نوع مش معروف' });
+      ride.offers = ride.offers || {};
+      if (!ride.offers[cap.id]) {
+        if (ride.status !== 'requested') return json(res, 409, { error: 'الطلب مش مفتوح' });
+        ride.offers[cap.id] = { offeredAt: now(), seenAt: null, unableAt: null, unableNote: '', ignoredAt: null };
+        ride.deliveries = ride.deliveries || {};
+        ride.deliveries[cap.id] = ride.offers[cap.id].offeredAt;
+      }
+      const o = ride.offers[cap.id];
+      if (kind === 'seen' && !o.seenAt) o.seenAt = now();
+      if (kind === 'unable') { o.unableAt = now(); o.unableNote = String(b.note || '').slice(0, 80); }
+      await flush();
+      return json(res, 200, { ok: true, offer: o });
     }
 
     if (p === '/api/captains/pending/count') {
@@ -844,6 +897,8 @@ const server = http.createServer(async (req, res) => {
 setInterval(() => {
   for (const r of Object.values(db.rides)) {
     if (r.status === 'requested' && Date.now() - Date.parse(r.createdAt) > 180000) {
+      const at = now();
+      for (const o of Object.values(r.offers || {})) if (!o.seenAt && !o.unableAt && !o.ignoredAt) o.ignoredAt = at;
       try { setStatus(r, 'expired', 'system'); } catch { }
     }
   }

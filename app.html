@@ -2815,7 +2815,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       return '<button class="' + (win === w[0] ? 'on' : '') + '" data-act="capLogWin" data-v="' + w[0] + '">' + w[1] + '</button>';
     }).join('') + '</div>';
 
-    var stats = '<div class="stats">' +
+    var hasAny = rides.length || missed.length;
+    var stats = !hasAny ? '' : '<div class="stats">' +
       '<div class="stat wide"><div class="k">كاش في إيدك (مشاوير خلصت)</div><div class="v">' + C.moneyShort(cash) + '</div></div>' +
       '<div class="stat"><div class="k">مشاوير خلصت</div><div class="v">' + done.length + '</div></div>' +
       '<div class="stat"><div class="k">اتلغت</div><div class="v">' + cancelled.length + '</div></div>' +
@@ -2839,9 +2840,17 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     }).join('') : '';
 
     /* طلبات عدّت من غير قبول: بس اللي وصلت شاشته فعلاً */
+    /* الطلب اللي عدّى: شفته؟ مسّيته؟ قلت مش قادر؟ السيرفر هو اللي بيقول */
+    function offerLabel(o) {
+      if (!o) return '';
+      if (o.unableAt) return ' · قلت مش قادر';
+      if (o.seenAt) return ' · شفته ومسّيته';
+      if (o.ignoredAt) return ' · مسّيتهاش';
+      return '';
+    }
     var missedRows = missed.length ? '<div class="h2">طلبات وصلتلك ومحدش قبلها</div>' + missed.map(function (r) {
       return '<div class="lrow"><div class="main"><div class="t">' + r.from + ' ← ' + r.to + '</div>' +
-        '<div class="s">' + capLogDateLabel(r.ts) + ' · ' + C.clockLabel(r.ts) + ' · ' + capLogBadge('expired') + '</div></div>' +
+        '<div class="s">' + capLogDateLabel(r.ts) + ' · ' + C.clockLabel(r.ts) + ' · ' + capLogBadge('expired') + offerLabel(r.offer) + '</div></div>' +
         '<div class="amt">—</div></div>';
     }).join('') : '';
 
@@ -3700,10 +3709,11 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (esC) { try { esC.close(); } catch (e) { } esC = null; }
     if (!API.on || !S.capS.token) return;
     esC = new EventSource(API.base + '/api/stream?role=captain&token=' + encodeURIComponent(S.capS.token) + '&corridor=' + encodeURIComponent(S.capS.corridor || ''));
-    esC.addEventListener('snapshot', function (e) { var d = JSON.parse(e.data); S.capS.rides = d.open || []; if ('mine' in d) S.capS.mine = d.mine || null; if (d.me) S.capS.id = d.me; render(); });
+    esC.addEventListener('snapshot', function (e) { var d = JSON.parse(e.data); S.capS.rides = d.open || []; if ('mine' in d) S.capS.mine = d.mine || null; if (d.me) S.capS.id = d.me; capMarkSeen(); render(); });
     esC.addEventListener('ride.created', function (e) {
       var r = JSON.parse(e.data);
       S.capS.rides = [r].concat((S.capS.rides || []).filter(function (x) { return x.id !== r.id; }));
+      capMarkSeen();
       render();
     });
     esC.addEventListener('ride.updated', function (e) {
@@ -3721,6 +3731,17 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       render();
     });
   }
+  /* الطلب اللي وصل على شاشة الكابتن بيتعلّم «شافه» على السيرفر مرة واحدة */
+  var capSeenSent = {};
+  function capMarkSeen() {
+    if (!S.capS || !S.capS.token) return;
+    (S.capS.rides || []).forEach(function (r) {
+      if (!r || !r.id || capSeenSent[r.id]) return;
+      capSeenSent[r.id] = 1;
+      apiPost('/api/captain/ride-event', { token: S.capS.token, rideId: r.id, kind: 'seen' }).catch(function () { });
+    });
+  }
+
   var CONSENT_TEXT = 'عشان نراجع طلبك محتاجين صورتين: بطاقتك، وصورة لوحة التكتك. الصورتين بيشوفهم صاحب المشروع بس، عشان يتأكد إنك كابتن حقيقي قبل ما نفعّل حسابك. بيتخزنوا على سيرفر التطبيق، ومش بيظهروا لأي راكب، ومش بننشرهم ولا بنبيعهم لأي حد. لو طلبك اترفض أو حسابك اتقفل، الصور بتتشال. وتقدر تطلب مسح صورك في أي وقت، وبنمسحها. الراكب بيشوف اسمك ورقم لوحة تكتك، وبعد ما تقبل المشوار بيشوف رقم موبايلك عشان يتصل بيك، وإنت كمان بتشوف اسمه ورقمه عشان تلاقيه في الموقف.';
   function capStatus(r) {
     return { requested: 'في الموقف', accepted: 'قبلته', arrived: 'وصلت الموقف', started: 'ماشي', completed: 'خلص', cancelled: 'اتلغى', expired: 'انتهى' }[r.status] || r.status;
@@ -3791,7 +3812,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       var secs = Math.max(0, Math.round((Date.now() - Date.parse(r.createdAt)) / 1000));
       return '<div class="reqcard"><div class="rq-top"><span class="rq-t">' + r.to + '</span><span class="rq-cd">' + secs + ' ث</span></div>' +
         '<div class="s">من ' + r.from + ' · ' + corrName(r.corridor) + ' · ' + (r.fareMode === 'agree' ? 'الأجرة بالاتفاق' : (r.fare == null ? '—' : C.moneyShort(r.fare))) + ' · ' + (r.riderName || 'راكب') + '</div>' +
-        '<button class="btn accent sm mt8" data-act="capAcc" data-v="' + r.id + '">اقبل المشوار</button></div>';
+        '<button class="btn accent sm mt8" data-act="capAcc" data-v="' + r.id + '">اقبل المشوار</button>' +
+        '<button class="btn ghost sm mt8" data-act="capUnable" data-v="' + r.id + '">مش قادر أرد</button></div>';
     }).join('') : '<div class="empty">مفيش طلبات على خطك دلوقتي. سيب الشاشة مفتوحة، أول طلب هيظهر هنا لوحده.</div>';
     var mineCard = '';
     if (mine && mine.status !== 'completed' && mine.status !== 'cancelled') {
@@ -4605,6 +4627,14 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         S.capS.rides = (S.capS.rides || []).filter(function (x) { return x.id !== j.ride.id; });
         render();
       }).catch(function (e) { S.capS.err = e.message; showToast(e.message); render(); });
+      return;
+    }
+    if (act === 'capUnable') {
+      apiPost('/api/captain/ride-event', { token: S.capS.token, rideId: v, kind: 'unable' }).then(function () {
+        S.capS.rides = (S.capS.rides || []).filter(function (x) { return x.id !== v; });
+        showToast('تمام، الطلب هيفضل معروض على غيرك');
+        render();
+      }).catch(function (e) { showToast(e.message); });
       return;
     }
     if (act === 'lnAsk') {
