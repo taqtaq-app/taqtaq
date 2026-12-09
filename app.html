@@ -4177,8 +4177,10 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var capPend = caps.filter(function (c) { return c.status === 'pending'; });
     var capDone = caps.filter(function (c) { return c.status !== 'pending'; });
     var corrLabel = function (id) { var c = corrOf(id); return c ? c.name : 'كل الخطوط'; };
-    var docImg = function (src, label) {
-      return '<div class="docbox">' + (src ? '<img src="' + src + '" alt="">' : '<span class="tiny">مفيش صورة</span>') +
+    var docImg = function (src, label, saved) {
+      /* الصور بتتحمّل للكباتن المستنيين بس. لكابتن متوافق عليه بنقول إن الصورة
+         محفوظة عند صاحب المشروع، مش «مفيش صورة». */
+      return '<div class="docbox">' + (src ? '<img src="' + src + '" alt="">' : '<span class="tiny">' + (saved ? 'محفوظة عندك' : 'مفيش صورة') + '</span>') +
         '<span class="dl">' + label + '</span></div>';
     };
     var capCard = function (c) {
@@ -4186,7 +4188,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       return '<div class="note mt12">' +
         '<div style="font-weight:800;font-size:16px">' + sgEsc(c.name) + '</div>' +
         '<div class="muted">تكتك ' + sgEsc(c.plate) + ' · ' + sgEsc(c.phone || '') + ' · ' + sgEsc(corrLabel(c.corridor)) + '</div>' +
-        '<div class="docs">' + docImg(ph.id, 'البطاقة') + docImg(ph.plate, 'اللوحة') + '</div>' +
+        '<div class="docs">' + docImg(ph.id, 'البطاقة', c.hasId) + docImg(ph.plate, 'اللوحة', c.hasPlate) + '</div>' +
         (c.status === 'pending'
           ? '<div class="mt8"><button class="btn sm" data-act="adminCapOk" data-v="' + c.id + '">موافقة على الكابتن</button>' +
             '<button class="btn ghost sm mt8" data-act="adminCapNo" data-v="' + c.id + '">رفض</button></div>'
