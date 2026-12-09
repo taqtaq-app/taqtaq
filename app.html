@@ -2311,6 +2311,22 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       S.mins = C.tripMins(tariff(), S.km);
     }
   }
+  /* مدن الأجرة فيها محددة رسميًا من المجلس المحلي: التطبيق مش بيحسب سعر،
+     الكابتن والراكب بيتفقوا بينهم. نطاق 6 كم حوالين مركز كفر الدوار
+     (الإحداثيات من خريطة OpenStreetMap، وموقف عوايد ضيف بره النطاق بـ9 كم). */
+  var TARIFF_TOWNS = [
+    { id: 'kafrdawwar', name: 'كفر الدوار', lat: 31.1328304, lon: 30.1335334, r: 6 }
+  ];
+  function inTariffTown(p) {
+    if (!p || typeof p.lat !== 'number' || typeof p.lon !== 'number') return null;
+    for (var i = 0; i < TARIFF_TOWNS.length; i++) {
+      var t = TARIFF_TOWNS[i];
+      if (C.haversine({ lat: t.lat, lon: t.lon }, { lat: p.lat, lon: p.lon }) <= t.r) return t;
+    }
+    return null;
+  }
+  function agreeFare() { return !!(S.pickupLoc && S.destLoc && inTariffTown(S.pickupLoc) && inTariffTown(S.destLoc)); }
+  var AGREE_NOTE = 'المشوار ده جوّه كفر الدوار، والأجرة فيها محددة رسميًا من المجلس المحلي بس الكابتن مش بيمشي بالسعر ده لأنه مش بيكفي. عشان كده التطبيق مش بيحسبلك سعر هنا: إنت والكابتن بتتفقوا على الأجرة بينكم قبل ما تركب.';
   function routeKm() {
     if (S.routeChoice === 'short') return shortKm();
     if (S.route && S.route.km) return S.route.km;
@@ -2487,9 +2503,9 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         return '<button class="opt ' + (S.optionId === o.id ? 'sel' : '') + '" data-act="setOpt" data-v="' + o.id + '">' +
           '<span class="glyph">تكتك</span>' +
           '<span style="flex:1"><span class="name">' + o.name + '</span><br><span class="desc">' + o.desc + '</span></span>' +
-          '<span class="price">' + C.moneyShort(p) + '</span></button>';
+          '<span class="price">' + (agreeFare() ? 'بالاتفاق' : C.moneyShort(p)) + '</span></button>';
       }).join('') +
-      '<div class="note">السعر تقديري وبيلزم قبل الركوب. الزيادة الليلية والانتظار بيتحسبوا في الصفحة اللي بعدها.</div>' +
+      (agreeFare() ? '<div class="note" style="text-align:right">' + AGREE_NOTE + '</div>' : '<div class="note">السعر تقديري وبيلزم قبل الركوب. الزيادة الليلية والانتظار بيتحسبوا في الصفحة اللي بعدها.</div>') +
       '<button class="btn ghost sm mt8" data-act="openFare">تفصيل الحساب كامل</button>' +
       '</div>' +
       '<div style="padding:12px 16px 16px"><button class="btn accent" data-act="toEstimate">كمّل</button></div></div>';
@@ -2504,7 +2520,26 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<span class="cd">' + sub + '</span></button>';
   }
 
+  function agreeScreen() {
+    var pu = S.pickupLoc ? (S.pickupLoc.short || S.pickupLoc.label) : '—';
+    var de = S.destLoc ? (S.destLoc.short || S.destLoc.label) : '—';
+    return '<div class="scr">' + topbar('السعر قبل ما تركب') +
+      '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
+      '<div class="route">' +
+      '<div class="rrow" style="cursor:default"><span class="dotm"></span><span class="txt"><span class="lbl">من</span><span class="val">' + pu + '</span></span></div>' +
+      '<div class="rrow" style="cursor:default"><span class="sqm"></span><span class="txt"><span class="lbl">إلى</span><span class="val">' + de + '</span></span></div>' +
+      '</div>' +
+      '<div class="h1 mt12">الأجرة بالاتفاق</div>' +
+      '<div class="note" style="text-align:right;line-height:1.9">' + AGREE_NOTE + '</div>' +
+      '<div class="stepper"><span class="nm">المسافة</span><div class="ctr"><span class="v">' + routeKm().toFixed(1) + ' كم</span></div></div>' +
+      '<div class="stepper"><span class="nm">الوقت المتوقع</span><div class="ctr"><span class="v">' + routeMins() + ' دقيقة</span></div></div>' +
+      '</div>' +
+      '<div class="footbar"><div class="fbtot"><span class="k">الأجرة</span><span class="v">بالاتفاق</span></div>' +
+      '<button class="btn accent" data-act="toDrivers">اطلب التكتك</button></div></div>';
+  }
+
   function estimateScreen() {
+    if (agreeFare()) return agreeScreen();
     var e = estimate();
     var lines = e.lines.filter(function (l) { return !l.hide; }).map(function (l) {
       return '<div class="line ' + (l.value < 0 ? 'neg' : '') + '"><span class="l">' + l.label + '</span><span>' + C.moneyShort(l.value) + '</span></div>';
@@ -3180,7 +3215,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<div class="line"><span class="l">من</span><span>' + (r.from || '') + '</span></div>' +
       '<div class="line"><span class="l">إلى</span><span>' + (r.to || '') + '</span></div>' +
       '<div class="line"><span class="l">المسافة</span><span>' + Number(r.km).toFixed(1) + ' كم</span></div>' +
-      '<div class="line"><span class="l">الأجرة كاش</span><span>' + C.moneyShort(r.fare) + '</span></div>' +
+      '<div class="line"><span class="l">الأجرة كاش</span><span>' + (r.fareMode === 'agree' ? 'بالاتفاق' : C.moneyShort(r.fare)) + '</span></div>' +
       '<div class="row2 mt8">' + (arrived ? '' : '<button class="btn accent" data-act="reqArrived" data-v="' + r.id + '">وصلت للراكب</button>') +
       '<button class="btn ghost" data-act="reqStart" data-v="' + r.id + '">ابدأ المشوار</button></div>' +
       '<button class="btn ghost sm mt8" data-act="captain">رجّع لطلبات الكباتن</button>' +
@@ -3240,7 +3275,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     return '<div class="scr">' + topbar('فاتورة المشوار') +
       '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
       '<div class="center"><div class="tiny">' + C.dayKey(r.ts) + ' · ' + C.clockLabel(r.ts) + '</div>' +
-      '<div style="font-size:34px;font-weight:900">' + C.moneyShort(r.fare) + '</div>' +
+      '<div style="font-size:34px;font-weight:900">' + (r.fareMode === 'agree' ? 'بالاتفاق' : C.moneyShort(r.fare)) + '</div>' +
       '<div class="tiny">' + r.from + ' ← ' + r.to + ' · ' + Number(r.km).toFixed(1) + ' كم' + (r.roundTrip ? ' · ذهاب وعودة' : '') + '</div></div>' +
       (d ? '<div class="drv mt12"><div class="avatar">' + initials(d.name) + '</div><div class="meta"><div class="nm">' + d.name + '</div><div class="tiny">' + d.plate + '</div></div>' +
         (r.rating ? starRow(r.rating) : '') + '</div>' : '') +
@@ -3379,7 +3414,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         ? '<div class="capcard mt8"><div class="cc-top"><span class="cc-n">' + capName + '</span>' +
           (r.captain && r.captain.plate ? '<span class="cc-pl">تكتك ' + r.captain.plate + '</span>' : '') + '</div>' +
           '<div class="cc-sub">' + (r.eta ? 'واصلك في حدود ' + r.eta + ' دقيقة' : 'الكابتن في السكة ناحيتك') + '</div>' +
-          (r.fare == null ? '' : '<div class="cc-sub">الأجرة ' + C.moneyShort(r.fare) + ' كاش</div>') +
+          (r.fareMode === 'agree' ? '<div class="cc-sub">الأجرة بالاتفاق مع الراكب</div>' : (r.fare == null ? '' : '<div class="cc-sub">الأجرة ' + C.moneyShort(r.fare) + ' كاش</div>')) +
           (r.captain.phone ? '<a class="btn ghost sm mt8" href="tel:' + r.captain.phone + '">اتصل بالكابتن</a>' : '') + '</div>'
         : (r.status === 'requested' && r.online === 0
           ? '<div class="note mt8" style="font-weight:800">مفيش كابتن على الخط دلوقتي. طلبك متسجل، وأول ما كابتن يفتح شاشة الكابتن على الخط ده هيشوفه على طول.</div>'
@@ -3566,14 +3601,14 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var rows = list.length ? list.map(function (r) {
       var secs = Math.max(0, Math.round((Date.now() - Date.parse(r.createdAt)) / 1000));
       return '<div class="reqcard"><div class="rq-top"><span class="rq-t">' + r.to + '</span><span class="rq-cd">' + secs + ' ث</span></div>' +
-        '<div class="s">من ' + r.from + ' · ' + corrName(r.corridor) + ' · ' + (r.fare == null ? '—' : C.moneyShort(r.fare)) + ' · ' + (r.riderName || 'راكب') + '</div>' +
+        '<div class="s">من ' + r.from + ' · ' + corrName(r.corridor) + ' · ' + (r.fareMode === 'agree' ? 'الأجرة بالاتفاق' : (r.fare == null ? '—' : C.moneyShort(r.fare))) + ' · ' + (r.riderName || 'راكب') + '</div>' +
         '<button class="btn accent sm mt8" data-act="capAcc" data-v="' + r.id + '">اقبل المشوار</button></div>';
     }).join('') : '<div class="empty">مفيش طلبات على خطك دلوقتي. سيب الشاشة مفتوحة، أول طلب هيظهر هنا لوحده.</div>';
     var mineCard = '';
     if (mine && mine.status !== 'completed' && mine.status !== 'cancelled') {
       var nx = capNextAct(mine);
       mineCard = '<div class="reqcard ok"><div class="rq-top"><span class="rq-t">' + mine.to + '</span><span class="badge">' + capStatus(mine) + '</span></div>' +
-        '<div class="s">' + (mine.riderName || 'راكب') + ' · ' + (mine.fare == null ? '—' : C.moneyShort(mine.fare)) + ' · كاش</div>' +
+        '<div class="s">' + (mine.riderName || 'راكب') + ' · ' + (mine.fareMode === 'agree' ? 'الأجرة بالاتفاق' : (mine.fare == null ? '—' : C.moneyShort(mine.fare))) + ' · كاش</div>' +
         (mine.riderPhone ? '<a class="btn ghost sm mt8" href="tel:' + mine.riderPhone + '">اتصل بالراكب ' + sgEsc(mine.riderPhone) + '</a>' : '') +
         (nx ? '<button class="btn accent sm mt8" data-act="' + nx.act + '" data-v="' + mine.id + '">' + nx.label + '</button>' : '') + '</div>';
     }
@@ -4577,15 +4612,16 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (act === 'toDrivers') {
       if (!API.on) { go('drivers'); return; }
       if (!S.pickupLoc || !S.destLoc) { showToast('حدد نقطة الانطلاق والوصول'); return; }
+      var agree = agreeFare();
       var ee = estimate();
       var prof2 = store.profile || {};
       var kmv = routeKm();
-      var farev = Math.round(payTotal(ee.total));
+      var farev = agree ? null : Math.round(payTotal(ee.total));
       showToast('بنبعت طلبك للسيرفر…');
       apiPost('/api/rides', {
         from: (S.pickupLoc.short || S.pickupLoc.label),
         to: (S.destLoc.short || S.destLoc.label),
-        km: kmv, fare: farev, option: S.optionId, corridor: '',
+        km: kmv, fare: farev, fareMode: agree ? 'agree' : '', option: S.optionId, corridor: '',
         pickup: { lat: S.pickupLoc.lat, lon: S.pickupLoc.lon },
         dest: { lat: S.destLoc.lat, lon: S.destLoc.lon },
         riderName: prof2.name || 'راكب', riderPhone: prof2.phone || ''

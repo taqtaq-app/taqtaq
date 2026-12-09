@@ -176,6 +176,7 @@ function publicRide(r) {
     km: r.km,
     fare: r.fare,
     option: r.option,
+    fareMode: r.fareMode || '',
     riderName: r.riderName,
     captain: r.captainId && db.captains[r.captainId]
       ? {
@@ -360,8 +361,10 @@ const STATION = { lat: 31.192217, lon: 30.0606141 };  /* موقف عوايد ض�
 function createRide(input) {
   const kmRaw = (input.km == null || input.km === '') ? null : Number(input.km);
   const km = (kmRaw > 0) ? kmRaw : null;   /* the line flow has no km: the fare is fixed per stop */
-  const fare = Number(input.fare);
-  if (!(fare > 0)) throw new Error('الأجرة مش صح');
+  /* مشوار جوّه مدينة الأجرة فيها محددة رسميًا: مفيش سعر محسوب، الكابتن والراكب بيتفقوا */
+  const fareMode = String(input.fareMode || '') === 'agree' ? 'agree' : '';
+  const fare = fareMode ? null : Number(input.fare);
+  if (!fareMode && !(fare > 0)) throw new Error('الأجرة مش صح');
   const from = String(input.from || '').trim();
   const to = String(input.to || '').trim();
   if (!from || !to) throw new Error('لازم نقطة انطلاق ووصول');
@@ -369,7 +372,7 @@ function createRide(input) {
   const ride = {
     id,
     status: 'requested',
-    from, to, km, fare,
+    from, to, km, fare, fareMode,
     corridor: String(input.corridor || ''),
     stop: String(input.stop || to),
     option: String(input.option || 'normal'),
