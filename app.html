@@ -3062,7 +3062,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
         '<div class="h1">لوحة التشغيل</div>' +
         '<div class="empty">الشاشة دي للمشرفين بس.<br>سجّل دخول من «لوحة المراجعة» بحساب مدير تشغيل أو مدير نظام، والأرقام هتظهر من السيرفر.</div>' +
-        '</div>' + bnav('more') + menuSheet() + '</div>';
+        '</div>' + bnav('menu') + menuSheet() + '</div>';
     }
     var B = S.board;
     if (!B || !B.totals) {
@@ -3070,7 +3070,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       return '<div class="scr">' + topbar('لوحة التشغيل') +
         '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
         '<div class="empty">' + (S.boardErr ? ('مش قادر أجيب الأرقام: ' + S.boardErr) : 'بنحمّل أرقام السيرفر…') + '</div>' +
-        '</div>' + bnav('more') + menuSheet() + '</div>';
+        '</div>' + bnav('menu') + menuSheet() + '</div>';
     }
     var t = B.totals;
     var rows = (B.captains || []).map(function (c) {
@@ -3089,7 +3089,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '</div>' +
       '<div class="note">أرقام السيرفر الحقيقية. الكاش اللي الكابتن قبضه إيده من الراكب، والتطبيق مش بيمسك فلوس. الشهر: ' + C.moneyShort(t.month.cash) + ' · الأسبوع: ' + C.moneyShort(t.week.cash) + '</div>' +
       '<div class="h2">كل كابتن لوحده</div>' + rows +
-      '</div>' + bnav('more') + menuSheet() + '</div>';
+      '</div>' + bnav('menu') + menuSheet() + '</div>';
   }
 
   function opsLocalOld() {
@@ -4721,6 +4721,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       }).catch(function (e) { S.capS.err = e.message; showToast(e.message); render(); });
       return;
     }
+    if (act === 'openCap') { go('capLive'); if (S.capS.token) captainLive(); return; }
     if (act === 'capUnable') {
       apiPost('/api/captain/ride-event', { token: S.capS.token, rideId: v, kind: 'unable' }).then(function () {
         S.capS.rides = (S.capS.rides || []).filter(function (x) { return x.id !== v; });
@@ -5234,6 +5235,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     }
     if (f === 'regZone') { S.reg.zone = el.value; return; }
     if (f === 'night') { S.night = !!el.checked; render(); return; }
+    if (f === 'subPhone') { S.subPhone = String(el.value || '').replace(/[^0-9+]/g, ''); return; }
     if (f === 'commission') {
       var cv = parseFloat(el.value);
       if (isNaN(cv)) cv = 0;
