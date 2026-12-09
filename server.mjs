@@ -140,6 +140,58 @@ function sseSend(c, event, data) {
     clients.delete(c);
   }
 }
+/* مين الطلب اتسلّم له فعلاً وإمتى — قبل كده الرقم كان على مستوى الخط
+   والطلب اللي مات والشاشة مقفولة كان بيتحسب على الكابتن ظلم. */
+/* حدود اليوم والشهر بتوقيت القاهرة — الرقم لازم يتقفل زي ما الكابتن شايفه على تليفونه */
+const CAIRO_TZ = 'Africa/Cairo';
+function cairoOffsetMs(d) {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: CAIRO_TZ, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(d);
+  const o = {};
+  parts.forEach((x) => { o[x.type] = x.value; });
+  const asUTC = Date.UTC(+o.year, +o.month - 1, +o.day, (+o.hour) % 24, +o.minute, +o.second);
+  return asUTC - d.getTime();
+}
+function cairoStartOfDay(d) {
+  const off = cairoOffsetMs(d);
+  const t = d.getTime() + off;
+  return Math.floor(t / 86400000) * 86400000 - off;
+}
+function cairoStartOfMonth(d) {
+  const off = cairoOffsetMs(d);
+  const t = new Date(d.getTime() + off);
+  return Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1) - off;
+}
+/* ملخص كاش الكابتن: من المشاوير الحقيقية بس، ومفيش أي رصيد عند التطبيق */
+function captainSummary(list, capId) {
+  const nowD = new Date();
+  const today = cairoStartOfDay(nowD);
+  const week = today - 6 * 86400000;
+  const month = cairoStartOfMonth(nowD);
+  const at = (r) => Date.parse(r.endedAt || r.createdAt || 0) || 0;
+  const win = (from) => {
+    let cash = 0, done = 0, cancelled = 0, missed = 0;
+    for (const r of list) {
+      if (at(r) < from) continue;
+      if (r.status === 'completed') { done++; cash += (Number(r.fare) || 0); }
+      else if (r.status === 'cancelled') cancelled++;
+      else if (r.status === 'expired' && r.deliveries && r.deliveries[capId]) missed++;
+    }
+    return { cash, done, cancelled, missed, from: new Date(from).toISOString() };
+  };
+  return { today: win(today), week: win(week), month: win(month), all: win(0) };
+}
+
+function markDelivered(ride, capId) {
+  if (!ride || !capId || ride.status !== 'requested') return;
+  if (!ride.deliveries) ride.deliveries = {};
+  if (!ride.deliveries[capId]) { ride.deliveries[capId] = now(); save(); }
+}
+function deliverToConnected(ride) {
+  for (const c of [...clients]) {
+    if (c.role === 'captain' && c.captainId && sameCorridor(c, ride.corridor)) markDelivered(ride, c.captainId);
+  }
+}
+
 function broadcast(event, data, filter) {
   for (const c of [...clients]) if (!filter || filter(c)) sseSend(c, event, data);
 }
@@ -431,12 +483,14 @@ function createRide(input) {
     dest: input.dest || null,
     captainId: null,
     riderToken: token(),
+    deliveries: {},
     createdAt: now(),
     updatedAt: now(),
     history: [{ status: 'requested', at: now(), by: 'rider' }],
   };
   db.rides[id] = ride;
   save();
+  deliverToConnected(ride);
   broadcast('ride.created', publicRide(ride), (c) => sameCorridor(c, ride.corridor));
   return ride;
 }
@@ -447,6 +501,8 @@ function setStatus(ride, status, by, captainId) {
   if (captainId && ride.captainId && ride.captainId !== captainId) throw new Error('المشوار مش لك');
   ride.status = status;
   ride.updatedAt = now();
+  if (status === 'accepted') ride.acceptedAt = now();
+  if (['completed', 'cancelled', 'expired'].includes(status)) ride.endedAt = now();
   ride.history.push({ status, at: now(), by });
   save();
   const pub = publicRide(ride);
@@ -522,19 +578,22 @@ const server = http.createServer(async (req, res) => {
         .sort((a, b2) => (a.createdAt < b2.createdAt ? 1 : -1))
         .slice(0, 300)
         .map((r) => ({
-          id: r.id, status: r.status, ts: r.createdAt, updatedAt: r.updatedAt,
+          id: r.id, status: r.status,
+          createdAt: r.createdAt, deliveredAt: (r.deliveries || {})[cap.id] || null,
+          acceptedAt: r.acceptedAt || null, endedAt: r.endedAt || null, updatedAt: r.updatedAt,
           from: r.from, to: r.to, stop: r.stop || r.to, corridor: r.corridor || '',
           km: r.km, fare: r.fare, fareMode: r.fareMode || '', option: r.option,
           riderName: r.riderName, captainName: cap.name,
         }));
-      /* الطلبات اللي عدّت من غير ما حد يقبلها على خط الكابتن: ده الرقم اللي بيقوله
-         هل فتح الشاشة بينفع ولا لأ. على مستوى الخط، مش على مستوى شخصه. */
-      const expired = Object.values(db.rides)
-        .filter((r) => r.status === 'expired' && (!cap.corridor || r.corridor === cap.corridor))
+      /* الطلبات اللي عدّت من غير ما حد يقبلها: بس اللي وصلت لشاشته فعلاً.
+         اللي مات والشاشة مقفولة مش زنبه، فمش بيتحسب عليه. */
+      const missed = Object.values(db.rides)
+        .filter((r) => r.status === 'expired' && r.deliveries && r.deliveries[cap.id])
         .sort((a, b2) => (a.createdAt < b2.createdAt ? 1 : -1))
         .slice(0, 300)
-        .map((r) => ({ id: r.id, ts: r.createdAt, from: r.from, to: r.to, corridor: r.corridor || '' }));
-      return json(res, 200, { captain: { id: cap.id, name: cap.name, corridor: cap.corridor || '' }, rides: mine, expiredOnCorridor: expired });
+        .map((r) => ({ id: r.id, ts: r.createdAt, deliveredAt: r.deliveries[cap.id], from: r.from, to: r.to, corridor: r.corridor || '' }));
+      const allMine = Object.values(db.rides).filter((r) => r.captainId === cap.id);
+      return json(res, 200, { captain: { id: cap.id, name: cap.name, corridor: cap.corridor || '' }, rides: mine, missed, summary: captainSummary(allMine, cap.id) });
     }
 
     if (p === '/api/captains/pending/count') {
@@ -704,9 +763,10 @@ const server = http.createServer(async (req, res) => {
       if (role === 'captain' && capMe) notifyWaiting();
       sseSend(c, 'hello', { role, at: now() });
       if (role === 'captain') {
-        const open = Object.values(db.rides)
-          .filter((r) => r.status === 'requested' && (!c.corridor || !r.corridor || r.corridor === c.corridor))
-          .map(publicRide);
+        const openRides = Object.values(db.rides)
+          .filter((r) => r.status === 'requested' && (!c.corridor || !r.corridor || r.corridor === c.corridor));
+        openRides.forEach((r) => markDelivered(r, capMe.id));
+        const open = openRides.map(publicRide);
         const mineRide = Object.values(db.rides)
           .find((r) => r.captainId === capMe.id && ['accepted', 'arrived', 'started'].includes(r.status));
         sseSend(c, 'snapshot', { open, mine: mineRide ? publicRide(mineRide) : null, me: capMe.id });

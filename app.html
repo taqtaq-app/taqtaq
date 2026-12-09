@@ -2740,7 +2740,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       S.capLog.loading = false;
       S.capLog.loaded = true;
       S.capLog.rides = j.rides || [];
-      S.capLog.expired = j.expiredOnCorridor || [];
+      S.capLog.missed = j.missed || [];
+      S.capLog.summary = j.summary || null;
       S.capLog.corridor = (j.captain && j.captain.corridor) || '';
       render();
     }).catch(function (e) {
@@ -2766,21 +2767,33 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
   }
 
   function capLogStatusLabel(st) {
-    if (st === 'completed') return 'خلص';
-    if (st === 'cancelled') return 'اتلغى';
-    if (st === 'expired') return 'محدش قبله';
-    if (st === 'accepted') return 'قبلته';
-    if (st === 'arrived') return 'وصلت';
+    if (st === 'completed') return 'مكتمل';
+    if (st === 'cancelled') return 'ملغي';
+    if (st === 'expired') return 'انتهت المهلة';
+    if (st === 'accepted') return 'مقبول';
+    if (st === 'arrived') return 'وصل';
     if (st === 'started') return 'ماشي';
     return 'طلب';
+  }
+
+  /* كل حالة ليها شارة بلونها: مكتمل أخضر، ملغي أحمر، انتهت المهلة رمادي */
+  function capLogBadge(st) {
+    var bg = '#eee', fg = '#444';
+    if (st === 'completed') { bg = '#e3f4e7'; fg = '#1b6b34'; }
+    else if (st === 'cancelled') { bg = '#fdeaea'; fg = '#a3261e'; }
+    else if (st === 'expired') { bg = '#eef0f2'; fg = '#5b6570'; }
+    else if (st === 'accepted' || st === 'arrived' || st === 'started') { bg = '#fff4d9'; fg = '#7a5b00'; }
+    return '<span style="display:inline-block;padding:2px 8px;border-radius:10px;background:' + bg + ';color:' + fg +
+      ';font-size:12px;font-weight:600;white-space:nowrap">' + capLogStatusLabel(st) + '</span>';
   }
 
   function capLogScreen() {
     var L = S.capLog;
     var win = L.win || 'today';
     var from = capLogFrom(win);
-    var rides = (L.rides || []).filter(function (r) { return (r.ts || 0) >= from; });
-    var expired = (L.expired || []).filter(function (r) { return (r.ts || 0) >= from; });
+    var when = function (r) { return r.createdAt || r.ts || 0; };
+    var rides = (L.rides || []).filter(function (r) { return when(r) >= from; });
+    var missed = (L.missed || []).filter(function (r) { return when(r) >= from; });
 
     var done = rides.filter(function (r) { return r.status === 'completed'; });
     var cancelled = rides.filter(function (r) { return r.status === 'cancelled'; });
@@ -2789,8 +2802,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
 
     var byDay = {};
     rides.forEach(function (r) {
-      var k = C.dayKey(r.ts);
-      if (!byDay[k]) byDay[k] = { day: k, ts: r.ts, n: 0, sum: 0 };
+      var k = C.dayKey(when(r));
+      if (!byDay[k]) byDay[k] = { day: k, ts: when(r), n: 0, sum: 0 };
       byDay[k].n++;
       if (r.status === 'completed' && r.fare) byDay[k].sum += r.fare;
     });
@@ -2806,7 +2819,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<div class="stat wide"><div class="k">كاش في إيدك (مشاوير خلصت)</div><div class="v">' + C.moneyShort(cash) + '</div></div>' +
       '<div class="stat"><div class="k">مشاوير خلصت</div><div class="v">' + done.length + '</div></div>' +
       '<div class="stat"><div class="k">اتلغت</div><div class="v">' + cancelled.length + '</div></div>' +
-      '<div class="stat"><div class="k">طلبات محدش قبلها على خطك</div><div class="v">' + expired.length + '</div></div>' +
+      '<div class="stat"><div class="k">وصلتلك ومحدش قبلها</div><div class="v">' + missed.length + '</div></div>' +
       '</div>';
 
     var note = '<div class="note">الأرقام دي كاش قبضته إيدك من الراكب. التطبيق مش بيمسك فلوس ومش بيدين حد.' +
@@ -2819,10 +2832,17 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     }).join('') : '';
 
     var rideRows = rides.length ? rides.map(function (r) {
-      var badge = r.status === 'completed' ? '' : ' · ' + capLogStatusLabel(r.status);
+      var at = r.status === 'completed' || r.status === 'cancelled' ? (r.endedAt || when(r)) : when(r);
       return '<div class="lrow"><div class="main"><div class="t">' + r.from + ' ← ' + r.to + '</div>' +
-        '<div class="s">' + capLogDateLabel(r.ts) + ' · ' + C.clockLabel(r.ts) + badge + '</div></div>' +
-        '<div class="amt">' + (r.fare ? C.moneyShort(r.fare) : 'بالاتفاق') + '</div></div>';
+        '<div class="s">' + capLogDateLabel(at) + ' · ' + C.clockLabel(at) + ' · ' + capLogBadge(r.status) + '</div></div>' +
+        '<div class="amt">' + (r.status === 'cancelled' || r.status === 'expired' ? '—' : (r.fare ? C.moneyShort(r.fare) : 'بالاتفاق')) + '</div></div>';
+    }).join('') : '';
+
+    /* طلبات عدّت من غير قبول: بس اللي وصلت شاشته فعلاً */
+    var missedRows = missed.length ? '<div class="h2">طلبات وصلتلك ومحدش قبلها</div>' + missed.map(function (r) {
+      return '<div class="lrow"><div class="main"><div class="t">' + r.from + ' ← ' + r.to + '</div>' +
+        '<div class="s">' + capLogDateLabel(r.ts) + ' · ' + C.clockLabel(r.ts) + ' · ' + capLogBadge('expired') + '</div></div>' +
+        '<div class="amt">—</div></div>';
     }).join('') : '';
 
     var empty = '<div class="empty">لسه مفيش مشاوير على حسابك في ' + (win === 'today' ? 'النهاردة' : win === 'week' ? 'آخر ٧ أيام' : 'الشهر ده') + '.<br>' +
@@ -2832,9 +2852,9 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var body;
     if (L.loading && !L.loaded) body = '<div class="empty">بنحمّل مشاويرك…</div>';
     else if (L.err) body = '<div class="note" style="color:#b3261e">' + L.err + '<br><button class="btn ghost sm mt8" data-act="capLogReload">جرّب تاني</button></div>';
-    else if (!rides.length) body = empty;
+    else if (!rides.length) body = empty + missedRows;
     else body = (dayRows ? '<div class="h2">كل يوم لوحده</div>' + dayRows : '') +
-      '<div class="h2">المشاوير</div>' + rideRows;
+      '<div class="h2">المشاوير</div>' + rideRows + missedRows;
 
     if (!L.loaded && !L.loading) setTimeout(capLogLoad, 0);
 
@@ -3351,6 +3371,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
   }
 
   function walletScreen() {
+    if (capToken()) return capWalletScreen();
     var rides = (store.rides || []).slice();
     var today = rides.filter(function (r) { return C.dayKey(r.ts) === C.todayKey(); });
     var week = rides.filter(function (r) { return Date.now() - r.ts < 7 * 864e5; });
@@ -3374,6 +3395,46 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<div class="h2">مشاوير النهاردة</div>' + (rows || '<div class="empty">لسه مفيش مشاوير النهاردة.</div>') +
       '<div class="note">الفلوس كاش من الراكب للكابتن، والشاشة دي بتجمع اللي اتقبض من المشاوير المسجلة.</div>' +
       '</div></div>';
+  }
+
+  /* محفظة الكابتن: نفس أرقام السجل، من السيرفر. مفيش رصيد ومفيش سحب —
+     إحنا مش ماسكين فلوسه، فالشاشة بتقول الكاش اللي استلمه إيده وبس. */
+  function capWalletScreen() {
+    var L = S.capLog;
+    if (!L.loaded && !L.loading) setTimeout(capLogLoad, 0);
+    var m = L.summary || null;
+    var cells = m ? [['النهاردة', m.today], ['الأسبوع', m.week], ['الشهر', m.month]] : [];
+    var stats = cells.map(function (c) {
+      return '<div class="stat"><div class="k">' + c[0] + '</div><div class="v">' + C.moneyShort(c[1].cash) + '</div>' +
+        '<div class="s">' + c[1].done + ' مشوار</div></div>';
+    }).join('');
+
+    var body;
+    if (L.loading && !L.loaded) body = '<div class="empty">بنحمّل أرقامك…</div>';
+    else if (L.err) body = '<div class="note" style="color:#b3261e">' + L.err + '<br><button class="btn ghost sm mt8" data-act="capLogReload">جرّب تاني</button></div>';
+    else if (!m || !m.all.done) {
+      body = '<div class="empty">لسه مفيش كاش مسجل على حسابك.<br>' +
+        'أول ما تقبل مشوار وتخلصه، الأجرة اللي هتقبضها هتظهر هنا بالنهاردة والأسبوع والشهر.</div>';
+    } else {
+      body = '<div class="stats">' + stats + '</div>' +
+        '<div class="wcard mt12"><div class="wk">إجمالي الكاش اللي استلمته إيدك</div>' +
+        '<div class="wv">' + C.moneyShort(m.all.cash) + '</div>' +
+        '<div class="ws">من ' + m.all.done + ' مشوار مكتمل</div></div>' +
+        (m.month.missed ? '<div class="note">وصلتلك ' + m.month.missed + ' طلب الشهر ده ومحدش قبلها.</div>' : '') +
+        '<div class="h2">آخر المشاوير</div>' +
+        (L.rides || []).filter(function (r) { return r.status === 'completed'; }).slice(0, 5).map(function (r) {
+          return '<div class="lrow"><div class="main"><div class="t">' + r.from + ' ← ' + r.to + '</div>' +
+            '<div class="s">' + capLogDateLabel(r.endedAt || r.createdAt) + ' · ' + C.clockLabel(r.endedAt || r.createdAt) + ' · ' + capLogBadge('completed') + '</div></div>' +
+            '<div class="amt">' + (r.fare ? C.moneyShort(r.fare) : 'بالاتفاق') + '</div></div>';
+        }).join('');
+    }
+
+    return '<div class="scr">' + topbar('محفظة الكابتن') +
+      '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
+      '<div class="h1">كاشك إنت</div>' +
+      '<div class="muted">دي فلوس استلمتها إيدك من الراكب. مش رصيد عند طق طق، ومفيش حاجة تقدر تسحبها من هنا لأن التطبيق مش بيمسك فلوسك.</div>' +
+      '<div class="mt12">' + body + '</div>' +
+      '</div>' + bnav('wallet') + menuSheet() + '</div>';
   }
 
   function notifsScreen() {
