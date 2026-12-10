@@ -1062,7 +1062,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { captains: list });
     }
 
-    const cm = p.match(/^\/api\/captains\/([^/]+)\/(photo|approve|reject)$/);
+    const cm = p.match(/^\/api\/captains\/([^/]+)\/(photo|approve|reject|delete)$/);
     if (cm) {
       const cap = db.captains[cm[1]];
       if (!cap) return json(res, 404, { error: 'مفيش كابتن بالرقم ده' });
@@ -1078,6 +1078,19 @@ const server = http.createServer(async (req, res) => {
       const b = await body(req);
       if (!adminOk(req, url, b)) return json(res, 401, { error: 'مش مصرح' });
       const who = adminFrom(req, url, b);
+      /* الحذف النهائي: للكابتن اللي اتاخد فيه قرار بس. المستني لسه بيتوافق أو بيترفض. */
+      if (cm[2] === 'delete') {
+        if ((cap.status || 'approved') === 'pending') return json(res, 400, { error: 'الكابتن لسه مستني قرار — وافق أو ارفض الأول' });
+        if (cap.ownerAdminId) return json(res, 400, { error: 'التكتك ده مربوط بحساب صاحب المشروع، مش بيتحذف من هنا' });
+        delete db.captains[cap.id];
+        try {
+          if (pool) await pool.query('delete from taqtaq_photo where captain_id = $1', [cap.id]);
+          else for (const k of Object.keys(db.photos || {})) if (k.indexOf(cap.id + ':') === 0) delete db.photos[k];
+        } catch (e) { /* الصور بتتشال، والسجل بيتحذف برضه */ }
+        save();
+        await flush();
+        return json(res, 200, { deleted: cap.id, by: who ? who.name : '' });
+      }
       cap.status = cm[2] === 'approve' ? 'approved' : 'rejected';
       cap.decidedAt = now();
       cap.decidedBy = who ? who.name : '';

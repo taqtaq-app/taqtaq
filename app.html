@@ -4892,7 +4892,12 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         (c.status === 'pending'
           ? '<div class="mt8"><button class="btn sm" data-act="adminCapOk" data-v="' + c.id + '">موافقة على الكابتن</button>' +
             '<button class="btn ghost sm mt8" data-act="adminCapNo" data-v="' + c.id + '">رفض</button></div>'
-          : '<div class="mt8 muted">' + (c.status === 'approved' ? 'متوافق عليه' : 'مرفوض') + '</div>') +
+          : '<div class="mt8 muted">' + (c.status === 'approved' ? 'متوافق عليه' : 'مرفوض') +
+            (c.self ? '' : (g.delAsk === c.id
+              ? '<div class="mt8"><b>تحذف السجل ده نهائي؟</b> الصور بتتشال معاه ومش هيرجع.' +
+                '<button class="btn sm mt8" data-act="adminCapDel" data-v="' + c.id + '">احذف نهائي</button>' +
+                '<button class="btn ghost sm mt8" data-act="adminDelNo">إلغاء</button></div>'
+              : '<button class="btn ghost sm mt8" data-act="adminCapDelAsk" data-v="' + c.id + '">حذف</button>')) + '</div>') +
         '</div>';
     };
     return '<div class="scr">' + topbar('لوحة المراجعة') +
@@ -5008,6 +5013,16 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       return;
     }
     if (act === 'adminCapOk') { adminCapDecide(v, 'approve'); return; }
+    if (act === 'adminCapDelAsk') { sgState().delAsk = v; render(); return; }
+    if (act === 'adminDelNo') { sgState().delAsk = null; render(); return; }
+    if (act === 'adminCapDel') {
+      var gd = sgState();
+      gd.adminErr = ''; gd.delAsk = null;
+      apiPost('/api/captains/' + encodeURIComponent(v) + '/delete', { token: gd.token })
+        .then(function () { adminLoad(); })
+        .catch(function (e) { gd.adminErr = e.message; render(); });
+      return;
+    }
     if (act === 'adminCapNo') { adminCapDecide(v, 'reject'); return; }
     if (act === 'adminApprove') { adminDecide(v, 'approve'); return; }
     if (act === 'adminReject') { adminDecide(v, 'reject'); return; }
