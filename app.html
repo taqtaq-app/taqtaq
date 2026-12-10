@@ -1350,11 +1350,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     tariffs: { alex: tariffDefaults('alex'), beh: tariffDefaults('beh') },
     profile: { name: '', phone: '', rating: 4.9 },
     commission: 0,
-    drivers: [
-      { id: 'd1', name: 'محمد عبد الله', plate: 'س ق ط 4521', gov: 'alex', zone: 'south', phone: '0100 123 4567', active: true },
-      { id: 'd2', name: 'أحمد السيد', plate: 'س ر ن 8830', gov: 'alex', zone: 'smooha', phone: '0111 987 6543', active: true },
-      { id: 'd3', name: 'حسن الديب', plate: 'ب ح د 1174', gov: 'beh', zone: 'kafrdawwar', phone: '0128 555 2211', active: true }
-    ],
+    drivers: [],
     rides: [],
     subs: [],
     saved: { home: null, work: null },
@@ -2518,12 +2514,10 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<div class="quickchips">' + g.zones.slice(0, 6).map(function (z) {
         return '<button class="qchip" data-act="quick" data-v="' + z.id + '">' + z.name + '</button>';
       }).join('') + '</div>' +
-      savedRow() + schedCard() +
+      
       '<button class="georow" data-act="geoInfo"><span class="gl">الموقع</span><span class="gv">' + geoLabel() + '</span>' +
         '<span class="ga">' + (geoState() === 'denied' ? 'فعّل الموقع' : (geoState() === 'granted' ? 'استخدمه' : 'اسألني')) + '</span></button>' +
-      (ready ? '<div class="row2 mt8"><button class="btn ghost sm" data-act="openFare">تفصيل الحساب</button>' +
-        '<button class="btn ghost sm" data-act="openSave">احفظ المكان</button>' +
-        '<button class="btn ghost sm" data-act="openSchedule">اطلب بعدين</button></div>' : '') +
+
       '</div><div class="sheet-cta">' +
       '<button class="btn accent" data-act="toOptions" ' + (ready ? '' : 'disabled') + '>شوف السعر</button>' +
       (API.on
@@ -2606,91 +2600,11 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<label class="sw"><input type="checkbox" data-field="night" ' + (S.night ? 'checked' : '') + '><span></span></label></div>' : '') +
       '<div class="h2">تفصيل الحساب</div>' +
       '<div class="lines">' + lines + (promoValue(e.total) > 0 ? '<div class="line neg"><span class="l">برومو ' + S.promo + '</span><span>-' + C.moneyShort(promoValue(e.total)) + '</span></div>' : '') + '</div>' +
-      '<button class="btn ghost sm mt8" data-act="openFare">تفصيل الحساب كـشيت</button>' +
-      '<button class="btn ghost sm mt8" data-act="openPromo">' + (S.promo ? 'برومو مطبّق: ' + S.promo : 'عندك كود برومو؟') + '</button>' +
       '<button class="btn ghost sm mt8" data-act="openSave">احفظ المكان ده</button>' +
-      '<button class="btn ghost sm mt8" data-act="openSchedule">اطلب بعدين</button>' +
       '<div class="note">' + (S.roundTrip ? 'الذهاب والعودة: الكيلومترات بتتحسب مرتين، والمرة التانية عليها خصم ' + tariff().rtDiscount + '% (يعني ' + estimate(S.optionId, true).perKmRoundTrip + ' ج.م للكيلو بدل ' + tariff().perKm + ').<br>' : '') + routeTxt + '</div>' +
       '</div>' +
       '<div class="footbar"><div class="fbtot"><span class="k">الإجمالي</span><span class="v">' + C.moneyShort(payTotal(e.total)) + '</span></div>' +
       '<button class="btn accent" data-act="toDrivers">اطلب التكتك</button></div></div>';
-  }
-
-  function chooseDriver() {
-    var list = store.drivers.filter(function (d) { return d.gov === S.gov && d.active !== false; });
-    list.sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'ar'); });
-    var body = list.length ? list.map(function (d) {
-      var near = false;
-      return '<div class="drv mb8"><div class="avatar">' + initials(d.name) + '</div>' +
-        '<div class="meta"><div class="nm">' + d.name + ' ' + (near ? '<span class="badge">في نفس المنطقة</span>' : '') + '</div>' +
-        '<div class="s" style="font-size:12px;color:#6b7280">' + C.zone(d.gov, d.zone).name + ' · <span class="plate">' + d.plate + '</span></div></div>' +
-        '<button class="btn sm" style="width:auto;padding:0 14px" data-act="pickDriver" data-v="' + d.id + '">كلّمه</button></div>';
-    }).join('') : '<div class="empty">مفيش كباتن في المحافظة دي.<br>سجّل كابتن من شاشة الكباتن الأول.</div>';
-    return '<div class="scr">' + topbar('مين هياخد المشوار؟') +
-      '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
-      '<div class="muted mb8">مفيش توزيع أوتوماتيك في النسخة دي. إنت اللي بتختار السواق بنفسك.</div>' +
-      body +
-      '<button class="btn ghost sm mt12" data-act="register">سجّل كابتن جديد</button>' +
-      '</div></div>';
-  }
-
-  function matching() {
-    var d = driver(S.trip.driverId);
-    return '<div class="scr dark-scr"><div class="splash">' +
-      '<div class="pulse"><div class="ring"></div><div class="ring"></div><div class="ring"></div><div class="core">تكتك</div></div>' +
-      '<div class="h1" style="color:#fff;margin-top:18px">بنتفق مع ' + (d ? d.name : 'السواق') + '</div>' +
-      '<div class="muted" style="color:#a8aeb8">بنبعتله المشوار والسعر…</div>' +
-      '</div></div>';
-  }
-
-  function onWay() {
-    var d = driver(S.trip.driverId);
-    var live = (S.cap && S.cap.lat) ? '<div class="line"><span class="l">موقع الكابتن</span><span>بيتحدّث على الخريطة</span></div>' : '';
-    return '<div class="scr">' +
-      '<div class="topbar dark"><button class="icon-btn" data-act="cancelTrip">×</button>' +
-      '<div class="title">الكابتن في السكة</div><button class="icon-btn" data-act="openSos">!</button></div>' +
-      '<div class="mapwrap"><div class="mapslot" id="mapslot"></div>' +
-      '<div class="map-chip">' + (S.pickupLoc ? (S.pickupLoc.short || 'نقطة الانطلاق') : '') + '</div>' +
-      '<div class="map-chip left">' + (S.cap && S.cap.lat ? 'الكابتن بيتحرك' : 'بنستنى موقع الكابتن') + '</div>' +
-      (S.mapMsg ? '<div class="map-banner">' + S.mapMsg + '</div>' : '') + '</div>' +
-      '<div class="sheet"><div class="grab"></div>' +
-      timeline(2) +
-      driverCard(d, { eta: S.trip.eta }) +
-      '<div class="hr"></div>' +
-      '<div class="line"><span class="l">السعر المتفق عليه</span><span>' + C.moneyShort(S.trip.fare) + ' كاش</span></div>' +
-      '<div class="line"><span class="l">' + (S.pickupLoc ? (S.pickupLoc.short || 'من') : 'من') + ' ← ' + (S.destLoc ? (S.destLoc.short || 'إلى') : 'إلى') + '</span><span>' + S.trip.km.toFixed(1) + ' كم</span></div>' +
-      live +
-      '<div class="row2 mt8">' +
-      '<button class="btn ghost" data-act="openShare">شارك المشوار</button>' +
-      '<button class="btn ghost danger" data-act="openSos">SOS</button></div>' +
-      '<button class="btn accent mt8" data-act="startTrip">الكابتن وصل، ابدأ المشوار</button>' +
-      '</div></div>';
-  }
-
-  function inTrip() {
-    var d = driver(S.trip.driverId);
-    var capKm = S.cap && S.cap.running ? S.cap.km : null;
-    var done = capKm != null ? capKm : S.trip.km * S.trip.progress;
-    var left = Math.max(0, Math.round((S.trip.km - done) * 10) / 10);
-    return '<div class="scr">' +
-      '<div class="topbar dark"><button class="icon-btn" data-act="openShare">↗</button><div class="title">في الطريق</div>' +
-      '<button class="icon-btn" data-act="openSos">!</button></div>' +
-      '<div class="mapwrap"><div class="mapslot" id="mapslot"></div>' +
-      '<div class="map-chip">فات ' + done.toFixed(1) + ' كم</div>' +
-      '<div class="map-chip left">فاضل ' + left.toFixed(1) + ' كم</div>' +
-      (S.mapMsg ? '<div class="map-banner">' + S.mapMsg + '</div>' : '') + '</div>' +
-      '<div class="sheet"><div class="grab"></div>' +
-      timeline(3) +
-      '<div class="h1">رايحين ' + (S.destLoc ? (S.destLoc.short || 'المكان') : 'المكان') + '</div>' +
-      driverCard(d) +
-      '<div class="hr"></div>' +
-      '<div class="line"><span class="l">السعر المتفق عليه</span><span>' + C.moneyShort(S.trip.fare) + ' كاش</span></div>' +
-      '<div class="line"><span class="l">' + (capKm != null ? 'المسافة اللي الكابتن ماشيها' : 'المسافة الكلية') + '</span><span>' + (capKm != null ? capKm.toFixed(2) + ' كم' : S.trip.km.toFixed(1) + ' كم') + '</span></div>' +
-      '<div class="row2 mt8">' +
-      '<button class="btn ghost" data-act="openShare">شارك المشوار</button>' +
-      '<button class="btn ghost danger" data-act="openSos">SOS</button></div>' +
-      '<button class="btn accent mt8" data-act="endTrip">وصلنا</button>' +
-      '</div></div>';
   }
 
   function captain() {
@@ -2726,42 +2640,6 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<div class="note">الراكب اللي على نفس الجهاز بيشوف موقعك على الخريطة في شاشة المشوار. تليفون تاني مش هيشوفك، لأن ده محتاج سيرفر.</div>' +
       '</div></div>';
   }
-
-  function tripEnd() {
-    var d = driver(S.trip.driverId);
-    var pct = store.commission;
-    var cut = S.trip.fare * (pct / 100);
-    var stars = '';
-    for (var i = 1; i <= 5; i++) {
-      stars += '<button class="' + (S.rating >= i ? 'on' : '') + '" data-act="rate" data-v="' + i + '">★</button>';
-    }
-    return '<div class="scr">' + topbar('خلص المشوار', { back: false }) +
-      '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
-      '<div class="center"><div class="muted">الإجمالي المطلوب كاش</div>' +
-      '<div style="font-size:40px;font-weight:900;margin:2px 0 4px">' + C.moneyShort(S.trip.fare) + '</div>' +
-      '<div class="tiny">' + plab() + ' ← ' + dlab() + ' · ' + S.trip.km.toFixed(1) + ' كم</div></div>' +
-      timeline(4) +
-      '<div class="drv"><div class="avatar">' + initials(d.name) + '</div>' +
-      '<div class="meta"><div class="nm">' + d.name + '</div><div class="tiny">' + d.plate + '</div></div>' +
-      '<div class="badge">كاش</div></div>' +
-      '<div class="note" style="background:#eef7f1;border-color:#bfe3cd;color:#12805c">' +
-      (pct === 0
-        ? 'من غير عمولة — الكابتن ياخد المبلغ كامل.'
-        : 'الكابتن ياخد ' + C.moneyShort(S.trip.fare - cut) + '، وعمولة التطبيق ' + C.moneyShort(cut) + '.') +
-      '</div>' +
-      '<div class="h2 center">قيّم المشوار</div>' +
-      '<div class="stars">' + stars + '</div>' +
-      '<input class="cin" data-field="comment" placeholder="اكتب تعليق للكابتن (اختياري)" value="' + (S.comment || '') + '">' +
-      '<button class="btn ghost sm mt8" data-act="openFare">شوف تفصيل الحساب</button>' +
-      '<button class="btn ghost sm mt8" data-act="openShare">شارك المشوار</button>' +
-      '<div class="note">الفلوس بتتحصّل كاش من الراكب للكابتن في آخر المشوار.</div>' +
-      '</div>' +
-      '<div style="padding:12px 16px 16px"><button class="btn accent" data-act="finishTrip">تم</button></div></div>';
-  }
-
-  /* ---------- سجل مشاوير الكابتن ----------
-     الكابتن بيشوف مشاويره هو بس: السيرفر بيرجّع اللي عليه هو، والتوكن بتاعه هو اللي بيحدد.
-     الأرقام كلها كاش قبضه بإيده — التطبيق مش بيمسك فلوس ولا بيدين حد. */
 
   function capToken() {
     try { return localStorage.getItem('tt_cap_token') || ''; } catch (e) { return ''; }
@@ -3383,7 +3261,6 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       (pv > 0 ? '<div class="line neg"><span class="l">برومو ' + S.promo + '</span><span>-' + C.moneyShort(pv) + '</span></div>' : '') +
       '</div>' +
       '<div class="fbtot"><span class="k">الإجمالي</span><span class="v">' + C.moneyShort(payTotal(e.total)) + '</span></div>' +
-      '<button class="btn ghost sm mt8" data-act="openPromo">' + (S.promo ? 'برومو مطبّق: ' + S.promo : 'عندك كود برومو؟') + '</button>' +
       '<button class="btn accent mt8" data-act="closeOvl">تمام</button>';
   }
 
@@ -4306,11 +4183,6 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       case 'home': return home();
       case 'options': return options();
       case 'estimate': return estimateScreen();
-      case 'chooseDriver': return chooseDriver();
-      case 'matching': return matching();
-      case 'onWay': return onWay();
-      case 'inTrip': return inTrip();
-      case 'tripEnd': return tripEnd();
       case 'history': return history();
       case 'capLog': return capLogScreen();
       case 'capWallet': return capWalletScreen();
@@ -5366,7 +5238,6 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       else if (S.screen === 'lineWait') go('station');
       else if (S.screen === 'options') go('home');
       else if (S.screen === 'estimate') go('options');
-      else if (S.screen === 'chooseDriver') go('estimate');
       else if (S.screen === 'tariff' || S.screen === 'drivers' || S.screen === 'ops' || S.screen === 'about') go('home');
       else go('home');
       return;
@@ -5456,73 +5327,6 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (act === 'wait') {
       S.waitMin = Math.max(0, Math.min(60, S.waitMin + parseInt(v, 10)));
       render();
-      return;
-    }
-    if (act === 'toDrivers') {
-      var avail = store.drivers.filter(function (d) { return d.gov === S.gov && d.active !== false; });
-      if (!avail.length) { showToast('مفيش كباتن في المحافظة دي. سجّل كابتن الأول.'); go('register'); return; }
-      go('chooseDriver');
-      return;
-    }
-    if (act === 'pickDriver') {
-      var e2 = estimate();
-      S.trip = {
-        gov: S.gov, from: plab(), to: dlab(),
-        pickup: S.pickupLoc, dest: S.destLoc, km: routeKm(), mins: routeMins(),
-        optionId: S.optionId, roundTrip: S.roundTrip, night: S.night, waitMin: S.waitMin,
-        driverId: v, fare: payTotal(e2.total), eta: 3, progress: 0,
-        lines: e2.lines, promo: S.promo, promoValue: promoValue(e2.total)
-      };
-      store.requests = store.requests || [];
-      store.requests.push({
-        id: C.uid(), from: plab(), to: dlab(), km: routeKm(), mins: routeMins(),
-        fare: payTotal(e2.total), ts: Date.now(), driverId: v, status: 'pending',
-        expiresAt: Date.now() + 20000, pickupLoc: S.pickupLoc, destLoc: S.destLoc
-      });
-      store.recent = store.recent || [];
-      if (S.destLoc) {
-        store.recent = [{ label: S.destLoc.label, short: S.destLoc.short, lat: S.destLoc.lat, lon: S.destLoc.lon }]
-          .concat(store.recent.filter(function (x) { return x.short !== S.destLoc.short; })).slice(0, 5);
-      }
-      save();
-      if (nperm() === 'default') askNotif();
-      pushNote('طلب جديد', plab() + ' ← ' + dlab() + ' · ' + C.moneyShort(e2.total) + ' — الطلب وصلك على شاشة الكابتن.');
-      go('matching');
-      matchTimer = setTimeout(function () { go('onWay'); startEta(); }, 2200);
-      return;
-    }
-    if (act === 'cancelTrip') { S.trip = null; showToast('اتلغى المشوار'); go('home'); return; }
-    if (act === 'startTrip') {
-      clearTimers();
-      S.trip.progress = 0;
-      S.screen = 'inTrip';
-      render();
-      startTripTick();
-      return;
-    }
-    if (act === 'endTrip') { clearTimers(); S.screen = 'tripEnd'; render(); return; }
-    if (act === 'rate') { S.rating = parseInt(v, 10); render(); return; }
-    if (act === 'finishTrip') {
-      var t = S.trip;
-      var rec = {
-        id: C.uid('ride'), ts: Date.now(), gov: t.gov, from: t.from, to: t.to,
-        km: t.km, fare: t.fare, driverId: t.driverId, optionId: t.optionId,
-        roundTrip: t.roundTrip, night: t.night, waitMin: t.waitMin,
-        rating: S.rating, commission: store.commission,
-        lines: t.lines || null, promo: t.promo || '', promoValue: t.promoValue || 0,
-        comment: S.comment || '', driverRating: 5,
-        driverComment: 'راكب محترم، المشوار مشي تمام.'
-      };
-      store.rides.push(rec);
-      save();
-      S.trip = null;
-      S.pickup = null;
-      S.dest = null;
-      S.rating = 0;
-      S.comment = '';
-      notifPush('تم تسجيل المشوار', 'المشوار اتسجل في السجل بتفصيل الحساب.');
-      go('home');
-      showToast('اتسجل المشوار في السجل');
       return;
     }
     if (act === 'register') {
