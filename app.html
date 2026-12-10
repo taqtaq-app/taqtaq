@@ -4043,13 +4043,27 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       }).join('');
       return '<div class="scr">' + topbar('تسجيل الكابتن') +
         '<div style="flex:1;overflow-y:auto;padding:14px 14px 20px">' +
-        '<div class="h1">إنت مين؟</div>' +
-        '<div class="muted mb8">الاسم والموبايل ورقم التكتك، والخط اللي بتشتغل عليه. الطلبات اللي على خطك بس هي اللي هتوصلك.</div>' +
-        f('name', 'اسمك') + f('phone', 'موبايلك') + f('plate', 'رقم التكتك، مثال: س ق ط 1234') +
+        '<div class="h1">ورق التكتك</div>' +
+        '<div class="muted mb8">الرخصة والفاتورة (ورق حر) الاتنين مقبولين، ومفيش فرق بينهم في الشغل. اختار اللي معاك.</div>' +
+        '<div class="corrchips">' +
+          [['license', 'رخصة'], ['invoice', 'فاتورة (ورق حر)']].map(function (d) {
+            return '<button class="chip ' + (S2.reg.docType === d[0] ? 'on' : '') + '" data-act="capDoc" data-v="' + d[0] + '">' + d[1] + '</button>';
+          }).join('') +
+        '</div>' +
+        (S2.reg.docType === 'license'
+          ? '<div class="h2 mt12">بيانات الرخصة</div>' + f('plate', 'رقم التكتك، مثال: س ق ط 1234')
+          : S2.reg.docType === 'invoice'
+            ? '<div class="h2 mt12">بيانات الفاتورة</div>' + f('motor', 'رقم الموتور') + f('chassis', 'رقم الشاسيه')
+            : '') +
+        '<div class="h1 mt12">إنت مين؟</div>' +
+        '<div class="muted mb8">الاسم والموبايل، والخط اللي بتشتغل عليه. الطلبات اللي على خطك بس هي اللي هتوصلك.</div>' +
+        f('name', 'اسمك') + f('phone', 'موبايلك') +
         '<div class="h2 mt12">صور للتحقق</div>' +
-        '<div class="muted mb8">صورة بطاقتك وصورة لوحة التكتك. بتوصل لصاحب المشروع بس، ومش بتظهر للركاب.</div>' +
+        '<div class="muted mb8">صورة بطاقتك' + (S2.reg.docType === 'invoice' ? ' وصورة الفاتورة' : (S2.reg.docType === 'license' ? ' وصورة الرخصة' : '')) + '. بتوصل لصاحب المشروع بس، ومش بتظهر للركاب.</div>' +
         photoField('id', 'صورة البطاقة', S2.reg.idPhoto) +
-        photoField('plate', 'صورة لوحة التكتك', S2.reg.platePhoto) +
+        (S2.reg.docType === 'invoice'
+          ? photoField('invoice', 'صورة الفاتورة', S2.reg.invoicePhoto)
+          : (S2.reg.docType === 'license' ? photoField('plate', 'صورة الرخصة', S2.reg.platePhoto) : '')) +
         '<div class="h2 mt12">خطك</div><div class="corrchips">' + corrChips + '</div>' +
         '<div class="h2 mt12">قبل ما تكمّل</div>' +
         '<div class="note" style="text-align:right;line-height:1.8">' + CONSENT_TEXT + '</div>' +
@@ -4689,7 +4703,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         var one = {};
         return Promise.all([
           apiGet('/api/captains/' + c.id + '/photo?kind=id&token=' + t).then(function (r) { one.id = r.data; }).catch(function () { }),
-          apiGet('/api/captains/' + c.id + '/photo?kind=plate&token=' + t).then(function (r) { one.plate = r.data; }).catch(function () { })
+          apiGet('/api/captains/' + c.id + '/photo?kind=plate&token=' + t).then(function (r) { one.plate = r.data; }).catch(function () { }),
+          apiGet('/api/captains/' + c.id + '/photo?kind=invoice&token=' + t).then(function (r) { one.invoice = r.data; }).catch(function () { })
         ]).then(function () { g.photos[c.id] = one; });
       })).then(function () {
         g.loading = false;
@@ -4809,10 +4824,14 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     };
     var capCard = function (c) {
       var ph = (g.photos || {})[c.id] || {};
+      var isInv = (c.docType === 'invoice');
       return '<div class="note mt12">' +
-        '<div style="font-weight:800;font-size:16px">' + sgEsc(c.name) + '</div>' +
-        '<div class="muted">تكتك ' + sgEsc(c.plate) + ' · ' + sgEsc(c.phone || '') + ' · ' + sgEsc(corrLabel(c.corridor)) + '</div>' +
-        '<div class="docs">' + docImg(ph.id, 'البطاقة', c.hasId) + docImg(ph.plate, 'اللوحة', c.hasPlate) + '</div>' +
+        '<div style="font-weight:800;font-size:16px">' + sgEsc(c.name) + ' <span class="tag" style="position:static">' + (isInv ? 'فاتورة (ورق حر)' : 'رخصة') + '</span></div>' +
+        '<div class="muted">' + (isInv
+          ? 'موتور ' + sgEsc(c.motor || '—') + ' · شاسيه ' + sgEsc(c.chassis || '—')
+          : 'تكتك ' + sgEsc(c.plate || '—')) + ' · ' + sgEsc(c.phone || '') + ' · ' + sgEsc(corrLabel(c.corridor)) + '</div>' +
+        '<div class="docs">' + docImg(ph.id, 'البطاقة', c.hasId) +
+          (isInv ? docImg(ph.invoice, 'الفاتورة', c.hasInvoice) : docImg(ph.plate, 'الرخصة', c.hasPlate)) + '</div>' +
         (c.status === 'pending'
           ? '<div class="mt8"><button class="btn sm" data-act="adminCapOk" data-v="' + c.id + '">موافقة على الكابتن</button>' +
             '<button class="btn ghost sm mt8" data-act="adminCapNo" data-v="' + c.id + '">رفض</button></div>'
@@ -4949,14 +4968,21 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (act === 'ownBack') { go(S.own.ret || 'station'); return; }
     if (act === 'ownTrips') { go('ownTrips'); ownTripsLoad(); return; }
     if (act === 'capMode') { go('capLive'); if (S.capS.token) captainLive(); return; }
+    if (act === 'capDoc') { S.capS.reg.docType = v; S.capS.err = ''; render(); return; }
     if (act === 'capRegCorr') { S.capS.reg.corridor = v; render(); return; }
     if (act === 'capConsent') { S.capS.reg.consent = !S.capS.reg.consent; render(); return; }
     if (act === 'capRegGo') {
       var rg = S.capS.reg;
-      if (!rg.name || !rg.phone || !rg.plate) { S.capS.err = 'كمّل الاسم والموبايل ورقم التكتك'; render(); return; }
+      if (!rg.docType) { S.capS.err = 'اختار نوع الورق الأول: رخصة أو فاتورة'; render(); return; }
+      if (!rg.name || !rg.phone) { S.capS.err = 'كمّل الاسم والموبايل'; render(); return; }
+      if (rg.docType === 'license' && !rg.plate) { S.capS.err = 'اكتب رقم التكتك اللي على الرخصة'; render(); return; }
+      if (rg.docType === 'invoice' && (!rg.motor || !rg.chassis)) { S.capS.err = 'اكتب رقم الموتور ورقم الشاسيه اللي على الفاتورة'; render(); return; }
       if (!rg.consent) { S.capS.err = 'لازم توافق على الكلام المكتوب عن صورك الأول'; render(); return; }
-      if (!rg.idPhoto || !rg.platePhoto) { S.capS.err = 'لازم صورة البطاقة وصورة لوحة التكتك'; render(); return; }
-      apiPost('/api/captains', { name: rg.name, phone: rg.phone, plate: rg.plate, zone: C.LINE.area, corridor: rg.corridor, idPhoto: rg.idPhoto, platePhoto: rg.platePhoto })
+      if (!rg.idPhoto || (rg.docType === 'license' ? !rg.platePhoto : !rg.invoicePhoto)) {
+        S.capS.err = rg.docType === 'license' ? 'لازم صورة البطاقة وصورة الرخصة' : 'لازم صورة البطاقة وصورة الفاتورة';
+        render(); return;
+      }
+      apiPost('/api/captains', { name: rg.name, phone: rg.phone, docType: rg.docType, plate: rg.plate, motor: rg.motor, chassis: rg.chassis, zone: C.LINE.area, corridor: rg.corridor, idPhoto: rg.idPhoto, platePhoto: rg.platePhoto, invoicePhoto: rg.invoicePhoto })
         .then(function (j) {
           S.capS.token = j.token; S.capS.name = j.captain.name; S.capS.corridor = rg.corridor; S.capS.err = '';
           S.capS.status = j.captain.status || 'approved';
@@ -5357,7 +5383,9 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       if (pf) {
         var kind = el.getAttribute('data-photo');
         shrinkPhoto(pf, function (url) {
-          if (kind === 'id') S.capS.reg.idPhoto = url; else S.capS.reg.platePhoto = url;
+          if (kind === 'id') S.capS.reg.idPhoto = url;
+          else if (kind === 'invoice') S.capS.reg.invoicePhoto = url;
+          else S.capS.reg.platePhoto = url;
           S.capS.err = '';
           render();
         });
@@ -5527,7 +5555,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         name: (function () { try { return localStorage.getItem('tt_cap_name') || ''; } catch (e) { return ''; } })(),
         corridor: (function () { try { return localStorage.getItem('tt_cap_corr') || ''; } catch (e) { return ''; } })(),
         rides: [], mine: null, err: '',
-        reg: { name: '', phone: '', plate: '', corridor: 'kafr' }
+        reg: { docType: '', name: '', phone: '', plate: '', motor: '', chassis: '', corridor: 'kafr' }
       },
       reg: { name: '', phone: '', plate: '', gov: 'alex', zone: 'downtown', step: 'form', error: '' },
       /* تكتك صاحب المشروع: بيشتغل من حسابه هو من غير حساب كابتن تاني على التليفون */

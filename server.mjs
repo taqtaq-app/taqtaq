@@ -502,20 +502,31 @@ function haversineKm(aLat, aLon, bLat, bLon) {
   return 2 * R * Math.asin(Math.sqrt(x));
 }
 
-async function createCaptain({ name, phone, plate, zone, corridor, idPhoto, platePhoto }) {
+/* ورق التكتك نوعين بس: رخصة (بلوحة) أو فاتورة/ورق حر (بموتور وشاسيه).
+   أغلب التكاتك مش مرخّصة، فاشتراط اللوحة كان بيقفل الباب على معظم الكباتن. */
+async function createCaptain({ name, phone, docType, plate, motor, chassis, zone, corridor, idPhoto, platePhoto, invoicePhoto }) {
   name = String(name || '').trim();
   phone = normPhone(phone);
+  const type = String(docType || '').trim();
+  if (type !== 'license' && type !== 'invoice') throw new Error('اختار نوع الورق: رخصة أو فاتورة');
   plate = String(plate || '').trim();
+  motor = String(motor || '').trim().slice(0, 40);
+  chassis = String(chassis || '').trim().slice(0, 40);
   if (name.length < 3) throw new Error('الاسم قصير');
   if (phone.length < 9) throw new Error('رقم الموبايل مش صح');
-  if (!plate) throw new Error('رقم التكتك مطلوب');
+  if (type === 'license' && !plate) throw new Error('رقم التكتك مطلوب مع الرخصة');
+  if (type === 'invoice' && (!motor || !chassis)) throw new Error('رقم الموتور ورقم الشاسيه مطلوبين مع الفاتورة');
   const idImg = cleanPhoto(idPhoto, 'صورة البطاقة');
-  const plateImg = cleanPhoto(platePhoto, 'صورة اللوحة');
+  const docImg = cleanPhoto(type === 'license' ? platePhoto : invoicePhoto, type === 'license' ? 'صورة الرخصة' : 'صورة الفاتورة');
   const dup = Object.values(db.captains).find((c) => c.phone === phone);
   if (dup) return { captain: dup, token: dup.token, created: false };
   const id = nextId('cap');
   const c = {
-    id, name, phone, plate,
+    id, name, phone,
+    docType: type,
+    plate: type === 'license' ? plate : '',
+    motor: type === 'invoice' ? motor : '',
+    chassis: type === 'invoice' ? chassis : '',
     zone: String(zone || ''),
     corridor: String(corridor || ''),
     rating: 4.9,
@@ -523,12 +534,15 @@ async function createCaptain({ name, phone, plate, zone, corridor, idPhoto, plat
     online: true,
     status: 'pending',
     hasIdPhoto: !!idImg,
-    hasPlatePhoto: !!plateImg,
+    hasPlatePhoto: type === 'license' && !!docImg,
+    hasInvoicePhoto: type === 'invoice' && !!docImg,
     createdAt: now(),
   };
   db.captains[id] = c;
   save();
-  await savePhotos(id, { id: idImg, plate: plateImg });
+  const photos = { id: idImg };
+  photos[type === 'license' ? 'plate' : 'invoice'] = docImg;
+  await savePhotos(id, photos);
   return { captain: c, token: c.token, created: true };
 }
 
@@ -949,7 +963,9 @@ const server = http.createServer(async (req, res) => {
       if (adminOk(req, url)) {
         const list = all.map((c) => ({
           id: c.id, name: c.name, phone: c.phone, plate: c.plate, zone: c.zone, corridor: c.corridor || '',
-          rating: c.rating, status: c.status || 'approved', hasId: !!(c.hasIdPhoto || c.idPhoto), hasPlate: !!(c.hasPlatePhoto || c.platePhoto), createdAt: c.createdAt, self: !!c.ownerAdminId,
+          rating: c.rating, status: c.status || 'approved', docType: c.docType || 'license', motor: c.motor || '', chassis: c.chassis || '',
+          hasId: !!(c.hasIdPhoto || c.idPhoto), hasPlate: !!(c.hasPlatePhoto || c.platePhoto), hasInvoice: !!c.hasInvoicePhoto,
+          createdAt: c.createdAt, self: !!c.ownerAdminId,
         })).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
         return json(res, 200, { captains: list });
       }
@@ -964,7 +980,8 @@ const server = http.createServer(async (req, res) => {
       if (!cap) return json(res, 404, { error: 'مفيش كابتن بالرقم ده' });
       if (cm[2] === 'photo') {
         if (!adminOk(req, url)) return json(res, 401, { error: 'مش مصرح' });
-        const kind = url.searchParams.get('kind') === 'plate' ? 'plate' : 'id';
+        const kq = url.searchParams.get('kind');
+        const kind = (kq === 'plate' || kq === 'invoice') ? kq : 'id';
         const data = await getPhoto(cap.id, kind);
         if (!data) return json(res, 404, { error: 'مفيش صورة' });
         return json(res, 200, { data });
