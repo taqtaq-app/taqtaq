@@ -3450,7 +3450,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<div class="center"><div class="tiny">' + C.dayKey(r.ts) + ' · ' + C.clockLabel(r.ts) + '</div>' +
       '<div style="font-size:34px;font-weight:900">' + (r.fareMode === 'agree' ? 'بالاتفاق' : C.moneyShort(r.fare)) + '</div>' +
       '<div class="tiny">' + r.from + ' ← ' + r.to + (r.km == null ? '' : ' · ' + Number(r.km).toFixed(1) + ' كم') + (r.roundTrip ? ' · ذهاب وعودة' : '') + '</div></div>' +
-      (d ? '<div class="drv mt12"><div class="avatar">' + initials(d.name) + '</div><div class="meta"><div class="nm">' + d.name + '</div><div class="tiny">' + d.plate + '</div></div>' +
+      (d ? '<div class="drv mt12"><div class="avatar">' + initials(d.name) + '</div><div class="meta"><div class="nm">' + d.name + '</div>' + (d.plate ? '<div class="tiny">' + d.plate + '</div>' : '') + '</div>' +
         (r.rating ? starRow(r.rating) : '') + '</div>' : '') +
       '<div class="h2">التفصيل</div><div class="lines">' + (lines || '<div class="empty">مفيش تفصيل محفوظ للمشوار ده.</div>') +
       (r.promoValue ? '<div class="line neg"><span class="l">برومو ' + r.promo + '</span><span>-' + C.moneyShort(r.promoValue) + '</span></div>' : '') + '</div>' +
