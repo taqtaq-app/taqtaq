@@ -1343,7 +1343,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
 
   var DEFAULTS = {
     tariffs: { alex: tariffDefaults('alex'), beh: tariffDefaults('beh') },
-    profile: { name: '', phone: '', rating: 4.9 },
+    profile: { name: '', phone: '' },
     commission: 0,
     rides: [],
     subs: [],
@@ -2407,7 +2407,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var riderRows = [
       ['history', 'مشاويري', 'كل مشوار ركبته ودفعت كام', '≡'],
       ['profile', 'ملفي', 'اسمك وتليفونك والأماكن المحفوظة', '👤'],
-      ['wallet', 'المحفظة', 'اللي دفعته في مشاويرك', '₤'],
+      ['wallet', 'المحفظة', 'اللي دفعته في مشاويرك', '💵'],
       ['notifs', 'الإشعارات', 'كل اللي وصلك وحالة الإذن', '🔔'],
       ['about', 'عن التطبيق', 'إيه ده وإيه اللي ناقصه', '؟'],
       ['privacy', 'سياسة الخصوصية', 'بياناتك بتروح فين ومين بيشوفها', '🔒']
@@ -2415,7 +2415,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var ownerRows = [
       ['ownCap', 'تكتكك', 'تكتكك ومفتاح «متاح للطلبات»', '🛺'],
       ['capMode', 'شاشة الكابتن', 'تسجيل الكابتن واستقبال الطلبات', '◉'],
-      ['tariff', 'التسعيرة', 'كل رقم في الحساب تعدّله من هنا', '₤'],
+      ['tariff', 'التسعيرة', 'كل رقم في الحساب تعدّله من هنا', '🧾'],
       ['ops', 'لوحة التشغيل', 'مشاوير النهاردة والعمولة', '▤'],
       ['subs', 'الأبونية', 'جنوب إسكندرية وكفر الدوار', '★']
     ];
@@ -3287,7 +3287,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<div class="h1">' + (arrived ? 'إنت عند الراكب' : 'الطلب وصل') + '</div>' +
       '<div class="drvcard"><div class="avatar big">' + initials(nm) + '</div>' +
       '<div class="dc-meta"><div class="dc-name">' + nm + '</div>' +
-      '<div class="dc-sub">' + starRow(pr.rating || 4.9) + ' <span class="tiny">' + Number(pr.rating || 4.9).toFixed(1) + '</span></div>' +
+      (pr.rating ? '<div class="dc-sub">' + starRow(pr.rating) + ' <span class="tiny">' + Number(pr.rating).toFixed(1) + '</span></div>' : '') +
       '<div class="dc-sub">' + (pr.phone || 'مفيش رقم محفوظ') + '</div></div>' +
       '<div class="dc-acts"><a class="icbtn" href="tel:' + String(pr.phone || '').replace(/\s/g, '') + '">☎</a>' +
       '<button class="icbtn" data-act="openChat">✉</button></div></div>' +
@@ -3471,7 +3471,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
           '<span class="bw"><span class="bn">' + B.name + '</span><span class="bl">' + B.latin + '</span></span>' +
         '</div>' +
         '<div class="stnname">' + L.station + '</div>' +
-        '<div class="stnarea">' + L.area + (L.route ? ' · ' + L.route : '') + '</div>' +
+        '<div class="stnarea">' + (L.route ? L.route : (L.area && L.station.indexOf(L.area) < 0 ? L.area : '')) + '</div>' +
         '<div class="stnline">الخط الأول · ' + L.corridors.length + ' اتجاهات من نفس الموقف</div>' +
         (S.suggPending ? '<button class="sugg-badge" data-act="openAdmin"><b>' + S.suggPending + '</b> اقتراح مستني مراجعتك</button>' : '') +
       '</div>' +
@@ -3526,7 +3526,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         ? '<div class="stnfoot">سعر الاتجاه ده لسه بيتحدد. أول ما يوصل، هيظهر هنا رقم واحد ثابت للمشوار على الخط، ومش هيتحسب بالكيلو.</div>'
         : '<div class="stnfoot">أجرة ثابتة للموقف ده، مش بالكيلو. بتتدفع كاش للكابتن.</div>') +
       '<div class="line"><span class="l">الدفع</span><span>كاش للكابتن</span></div>' +
-      '<div class="line"><span class="l">الانتظار</span><span>الكابتن بيوصل الموقف</span></div>' +
+      '<div class="line"><span class="l">الانتظار</span><span>الكابتن بيستناك في الموقف</span></div>' +
       '<div class="h2 mt12">اسمك وموبايلك</div>' +
       '<div class="muted mb8">الكابتن بيشوفهم بعد ما يقبل المشوار، عشان يلاقيك في الموقف. مش بنبعتهم لحد تاني، والتفاصيل في <a href="/privacy" target="_blank" rel="noopener" style="color:#0E6B63;font-weight:800;text-decoration:underline">سياسة الخصوصية</a>.</div>' +
       '<div class="field"><span class="fl">اسمك</span><input class="in" data-field="pName" value="' + sgEsc((store.profile || {}).name || '') + '" placeholder="اسمك"></div>' +
@@ -3842,7 +3842,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var r = list[0];
     return '<div class="owncard"><div class="oc-top"><span class="oc-t">طلب جديد على خطك</span>' +
       '<button class="icon-btn" data-act="ownDismiss" data-v="' + sgEsc(r.id) + '">×</button></div>' +
-      '<div class="oc-s">' + sgEsc(r.riderName || 'راكب') + ' · من ' + sgEsc(r.from || '') + ' إلى ' + sgEsc(r.to || '') + '</div>' +
+      '<div class="oc-s">من ' + sgEsc(r.from || '') + ' إلى ' + sgEsc(r.to || '') + '</div>' +
       '<div class="oc-f">' + (r.fareMode === 'agree' ? 'الأجرة بالاتفاق' : (r.fare == null ? '—' : C.moneyShort(r.fare))) + '</div>' +
       '<div class="row2 mt8"><button class="btn accent sm" data-act="ownAccept" data-v="' + sgEsc(r.id) + '">اقبل</button>' +
       '<button class="btn ghost sm" data-act="ownUnable" data-v="' + sgEsc(r.id) + '">مش قادر</button></div>' +
