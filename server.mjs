@@ -39,7 +39,7 @@ let writeChain = Promise.resolve();
 
 function normalize(doc) {
   const d = doc && typeof doc === 'object' ? doc : empty();
-  for (const k of ['captains', 'rides', 'suggestions', 'lines', 'photos', 'admins', 'sessions', 'subs']) if (!d[k]) d[k] = {};
+  for (const k of ['captains', 'rides', 'suggestions', 'lines', 'photos', 'admins', 'sessions', 'subs', 'delreq']) if (!d[k]) d[k] = {};
   if (!d.settings || typeof d.settings !== 'object') d.settings = {};
   if (!d.settings.tariffs || typeof d.settings.tariffs !== 'object') d.settings.tariffs = {};
   if (!d.seq) d.seq = 0;
@@ -70,7 +70,7 @@ async function initStore() {
    واحدة بتكتب نسختها، فاللي معاه ذاكرة أقدم بيمسح كباتن ومشاوير اتحفظت بعده.
    بقى الحفظ دمج على مستوى المجموعات: اللي إحنا شايفينه بيكسب في السجل الواحد،
    واللي عندنا مش شايفينه (اتكتب من نسخة تانية) بيفضل موجود. */
-const MAP_KEYS = ['captains', 'rides', 'suggestions', 'lines', 'photos', 'admins', 'sessions', 'subs', 'settings'];
+const MAP_KEYS = ['captains', 'rides', 'suggestions', 'lines', 'photos', 'admins', 'sessions', 'subs', 'delreq', 'settings'];
 /* الدمج بيعيد أي سجل مش موجود في الكتابة الجديدة، يعني الحذف كان بيترجع تاني
    مع أول كتابة من نسخة قديمة. «gone» بيسجل اللي اتحذف نهائي، والدمج بيشيله
    بعد ما يدمج. المشاوير زي ما هي، الحذف هنا للكباتن بس. */
@@ -685,6 +685,47 @@ async function dropAllPushSubs(captainId) {
   else { db.pushsubs = pushSubs; save(); }
 }
 
+/* مسح حساب وبياناته: سجل الكابتن، صوره، اشتراكات إشعاراته، طلبات الأبونية،
+   والاسم والموبايل من المشاوير. المشوار نفسه بيفضل بأجرته ووقته كسجل حسابي،
+   وده مكتوب في سياسة الخصوصية وصفحة الحذف. */
+async function purgeAccount({ phone, captainId }) {
+  const out = { captains: 0, photos: 0, push: 0, rides: 0, subs: 0 };
+  const ph = normPhone(phone || '');
+  const ids = [];
+  for (const c of Object.values(db.captains || {})) {
+    if ((captainId && c.id === captainId) || (ph && normPhone(c.phone) === ph)) ids.push(c.id);
+  }
+  for (const id of ids) {
+    try { out.push += subsOf(id).length; await dropAllPushSubs(id); } catch (e) { }
+    try {
+      if (pool) { const r = await pool.query('delete from taqtaq_photo where captain_id = $1', [id]); out.photos += r.rowCount || 0; }
+      else { for (const k of Object.keys(db.photos || {})) if (k.indexOf(id + ':') === 0) { delete db.photos[k]; out.photos++; } }
+    } catch (e) { }
+    delete db.captains[id];
+    db.gone = db.gone || { captains: {} };
+    db.gone.captains[id] = now();
+    out.captains++;
+  }
+  for (const k of Object.keys(db.subs || {})) {
+    const sub = db.subs[k];
+    if (sub && ph && normPhone(sub.phone) === ph) { delete db.subs[k]; out.subs++; }
+  }
+  for (const r of Object.values(db.rides || {})) {
+    let hit = false;
+    if (ph && normPhone(r.riderPhone || '') === ph) hit = true;
+    if (ids.length && ids.indexOf(r.captainId) >= 0) hit = true;
+    if (!hit) continue;
+    if (r.riderName && r.riderName !== 'راكب') r.riderName = 'راكب';
+    if (r.riderPhone) r.riderPhone = '';
+    if (r.riderToken) delete r.riderToken;
+    if (ids.length && r.captainId && ids.indexOf(r.captainId) >= 0) { r.captainName = 'كابتن'; delete r.captainPhone; }
+    out.rides++;
+  }
+  save();
+  await flush();
+  return out;
+}
+
 /* بيتبعت بعد إنشاء الطلب، في نفس اللحظة اللي الشاشات المفتوحة بتاخد فيها الحدث.
    أي فشل هنا مش بيأثر على الطلب نفسه. */
 async function pushRideToCaptains(ride) {
@@ -1108,6 +1149,53 @@ const server = http.createServer(async (req, res) => {
       catch (e) { return json(res, 500, { error: 'الإشعارات مش متاحة دلوقتي' }); }
     }
     /* الكابتن بيسجّل اشتراك جهازه (أو بيشيله) بتوكنه هو */
+    /* ---------- حذف الحساب والبيانات ----------
+       جوجل بتطلب مسارين لأي تطبيق فيه إنشاء حساب: مسار جوه التطبيق، وصفحة
+       على الويب توصلها من غير تسجيل دخول. الكابتن بيمسح حسابه بنفسه من
+       الشاشة (متوثق بالتوكن)، واللي مش قادر يدخل بيسيب طلب من الصفحة. */
+    if (p === '/delete-account' || p === '/delete-account.html') {
+      const df = path.join(PUBLIC_DIR, 'delete-account.html');
+      if (!fs.existsSync(df)) return json(res, 404, { error: 'not found' });
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      return fs.createReadStream(df).pipe(res);
+    }
+    if (p === '/api/delete-request' && req.method === 'POST') {
+      const b = await body(req);
+      const phone = normPhone(b && b.phone);
+      if (phone.length < 9) return json(res, 400, { error: 'اكتب رقم الموبايل اللي سجلت بيه' });
+      const id = nextId('del');
+      db.delreq[id] = { id, phone, role: String((b && b.role) || '').slice(0, 20), note: String((b && b.note) || '').slice(0, 300), at: now(), done: false };
+      save();
+      await flush();
+      return json(res, 201, { ok: true, id, days: 7 });
+    }
+    if (p === '/api/captain/delete-me' && req.method === 'POST') {
+      const b = await body(req);
+      const cap = captainFor(req, url, b);
+      if (!cap) return json(res, 401, { error: 'كابتن مش معروف' });
+      const out = await purgeAccount({ captainId: cap.id, phone: cap.phone });
+      return json(res, 200, { ok: true, deleted: out });
+    }
+    if (p === '/api/delete-requests' && req.method === 'GET') {
+      if (!adminOk(req, url)) return json(res, 401, { error: 'مش مصرح' });
+      const list = Object.values(db.delreq || {}).filter((x) => !x.done)
+        .sort((a, b2) => (a.at < b2.at ? 1 : -1))
+        .map((x) => ({ id: x.id, phone: x.phone, role: x.role || '', at: x.at }));
+      return json(res, 200, { requests: list });
+    }
+    const drq = p.match(/^\/api\/delete-requests\/([^/]+)\/do$/);
+    if (drq && req.method === 'POST') {
+      const b = await body(req);
+      if (!adminOk(req, url, b)) return json(res, 401, { error: 'مش مصرح' });
+      const rq = (db.delreq || {})[drq[1]];
+      if (!rq) return json(res, 404, { error: 'مفيش طلب بالرقم ده' });
+      const out = await purgeAccount({ phone: rq.phone });
+      rq.done = true; rq.doneAt = now();
+      save();
+      await flush();
+      return json(res, 200, { ok: true, deleted: out });
+    }
+
     /* عدّاد الاشتراكات اللي على السيرفر: الشاشة بتسأل عنه عشان «شغالة» تبقى
        من السيرفر مش من المتصفح بس */
     if (p === '/api/captain/push' && req.method === 'GET') {

@@ -2418,7 +2418,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       ['wallet', 'المحفظة', 'اللي دفعته في مشاويرك', '💵'],
       ['notifs', 'الإشعارات', 'كل اللي وصلك وحالة الإذن', '🔔'],
       ['about', 'عن التطبيق', 'إيه ده وإيه اللي ناقصه', '؟'],
-      ['privacy', 'سياسة الخصوصية', 'بياناتك بتروح فين ومين بيشوفها', '🔒']
+      ['privacy', 'سياسة الخصوصية', 'بياناتك بتروح فين ومين بيشوفها', '🔒'],
+      ['delAccount', 'حذف حسابي وبياناتي', 'تمسح حسابك وصورك وكل بياناتك', '🗑']
     ];
     var ownerRows = [
       ['ownCap', 'تكتكك', 'تكتكك ومفتاح «متاح للطلبات»', '🛺'],
@@ -4250,6 +4251,11 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
           '<button class="btn ghost sm mt8" data-act="capPushOn">' + (S2.pushBusy ? 'بيشغّل…' : 'جرّب تاني') + '</button>';
         return '<button class="btn ghost sm mt12" data-act="capPushOn">' + (S2.pushBusy ? 'بيشغّل…' : 'شغّل الإشعارات') + '</button>';
       })() +
+      (S2.delAsk
+        ? '<div class="note mt12" style="border-color:#f3c2c2;background:#fdeeee"><b>تحذف حسابك نهائي؟</b><br>هيتشال سجل الكابتن بتاعك، وصور البطاقة والرخصة، واشتراك الإشعارات، واسمك ورقمك من المشاوير. مش هتقدر ترجع حسابك تاني.' +
+          '<button class="btn sm mt8" style="background:#b3261e;color:#fff" data-act="capDelGo">' + (S2.delBusy ? 'بيمسح…' : 'امسح حسابي نهائي') + '</button>' +
+          '<button class="btn ghost sm mt8" data-act="capDelNo">إلغاء</button></div>'
+        : '<button class="btn ghost sm mt12" data-act="capDelAsk" style="color:#b3261e">حذف حسابي وبياناتي</button>') +
       '<div class="row2 mt12"><button class="btn ghost sm" data-act="capLogGo">سجل مشاويري</button>' +
       '<button class="btn ghost sm" data-act="capWalletGo">كاشي</button></div>' +
       '<div class="h2">مشواري</div>' + (mineCard || '<div class="empty">مفيش مشوار مفتوح.</div>') +
@@ -4843,13 +4849,14 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     g.loading = true; g.adminErr = '';
     render();
     var t = encodeURIComponent(g.token || '');
-    Promise.all([apiGet('/api/suggestions?token=' + t), apiGet('/api/lines'), apiGet('/api/captains?token=' + t), apiGet('/api/admin/me?token=' + t).catch(function () { return {}; })]).then(function (res) {
+    Promise.all([apiGet('/api/suggestions?token=' + t), apiGet('/api/lines'), apiGet('/api/captains?token=' + t), apiGet('/api/admin/me?token=' + t).catch(function () { return {}; }), apiGet('/api/delete-requests?token=' + t).catch(function () { return {}; })]).then(function (res) {
       g.who = (res[3] && res[3].admin && res[3].admin.name) || g.who || '';
       g.roleLabel = (res[3] && res[3].roleLabel) || '';
       g.canManageAdmins = !!(res[3] && res[3].canManageAdmins);
       g.list = res[0].suggestions || [];
       g.lines = res[1].lines || [];
       g.caps = res[2].captains || [];
+      g.delreqs = (res[4] && res[4].requests) || [];
       var pend = (g.caps || []).filter(function (c) { return c.status === 'pending'; });
       g.photos = {};
       return Promise.all(pend.map(function (c) {
@@ -5002,6 +5009,17 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
       '<div class="note mt8">داخل باسم: <b>' + sgEsc(g.who || '—') + '</b>' + (g.roleLabel ? ' · ' + sgEsc(g.roleLabel) : '') + '</div>' +
       (g.canManageAdmins ? adminAddBlock(g) : '') +
+      (function () {
+        var rq = g.delreqs || [];
+        if (!rq.length) return '';
+        return '<div class="h1" style="color:#b3261e">طلبات حذف حساب (' + rq.length + ')</div>' +
+          '<div class="muted">حد طلب يمسح حسابه وبياناته. المسح بيشيل السجل والصور واشتراك الإشعارات والاسم والرقم من المشاوير.</div>' +
+          rq.map(function (x) {
+            return '<div class="capcard"><div class="cc-n">' + sgEsc(x.phone) + '</div>' +
+              '<div class="cc-sub">' + (x.role === 'rider' ? 'راكب' : 'كابتن') + ' · ' + sgEsc(String(x.at || '').slice(0, 16).replace('T', ' ')) + '</div>' +
+              '<button class="btn sm mt8" style="background:#b3261e;color:#fff" data-act="adminDelDo" data-v="' + x.id + '">امسح بياناته</button></div>';
+          }).join('');
+      })() +
       '<div class="h1">الكباتن المستنيين' + (capPend.length ? ' (' + capPend.length + ')' : '') + '</div>' +
       (capPend.length ? '<div class="note mt8" style="font-weight:800">' + capPend.length + (capPend.length === 1 ? ' كابتن مستني موافقتك' : ' كباتن مستنيين موافقتك') + '</div>' : '') +
       '<div class="muted">شوف صور البطاقة والورق (رخصة أو فاتورة)، وبعدين وافق أو ارفض. الكابتن مش بيقدر يستقبل طلبات قبل موافقتك.</div>' +
@@ -5113,6 +5131,17 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       return;
     }
     if (act === 'adminCapOk') { adminCapDecide(v, 'approve'); return; }
+    if (act === 'adminDelDo') {
+      var gg = sgState();
+      apiPost('/api/delete-requests/' + encodeURIComponent(v) + '/do', { token: gg.token })
+        .then(function (j) {
+          var d = (j && j.deleted) || {};
+          showToast('اتمسح: ' + (d.captains || 0) + ' حساب، ' + (d.photos || 0) + ' صورة، ' + (d.rides || 0) + ' مشوار');
+          adminLoad();
+        })
+        .catch(function (e) { gg.adminErr = e.message; render(); });
+      return;
+    }
     if (act === 'adminCapDelAsk') { sgState().delAsk = v; render(); return; }
     if (act === 'adminDelNo') { sgState().delAsk = null; render(); return; }
     if (act === 'adminCapDel') {
@@ -5140,6 +5169,27 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (act === 'ownBack') { go(S.own.ret || 'station'); return; }
     if (act === 'ownTrips') { go('ownTrips'); ownTripsLoad(); return; }
     if (act === 'capStatusNow') { capStatusSync(); showToast('بنشوف حالة حسابك'); return; }
+    if (act === 'capDelAsk') { S.capS.delAsk = true; render(); return; }
+    if (act === 'capDelNo') { S.capS.delAsk = false; render(); return; }
+    if (act === 'capDelGo') {
+      if (S.capS.delBusy) return;
+      S.capS.delBusy = true; render();
+      apiPost('/api/captain/delete-me', { token: S.capS.token }).then(function (j) {
+        var d = (j && j.deleted) || {};
+        try {
+          ['tt_cap_token', 'tt_cap_name', 'tt_cap_corr', 'tt_cap_status', 'tt_cap_doctype'].forEach(function (k) { localStorage.removeItem(k); });
+        } catch (e) { }
+        if (esC) { try { esC.close(); } catch (e) { } esC = null; }
+        S.capS = { rides: [], mine: null, err: '', reg: { docType: '', name: '', phone: '', plate: '', motor: '', chassis: '', corridor: '' } };
+        go('station');
+        showToast('اتمسح حسابك وبياناتك (' + (d.rides || 0) + ' مشوار اتشال منه اسمك ورقمك)');
+      }).catch(function (e) {
+        S.capS.delBusy = false;
+        S.capS.err = e.message;
+        render();
+      });
+      return;
+    }
     if (act === 'capMode') { go('capLive'); if (S.capS.token) { captainLive(); capStatusSync(); } return; }
     /* الإشعارات: الطلب بيتطلب من دوسة الكابتن على الزرار، مش من فتح الشاشة */
     if (act === 'capPushOn') { capPushAsk(); return; }
@@ -5460,6 +5510,9 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (act === 'home') { go('home'); return; }
     if (act === 'history') { go('history'); return; }
     if (act === 'privacy') { window.open('/privacy', '_blank', 'noopener'); return; }
+    /* حذف الحساب: الرابط ده هو المسار اللي جوجل بتطلبه بره التطبيق،
+       والكابتن المسجل عنده مسح فوري من شاشته */
+    if (act === 'delAccount') { window.open('/delete-account', '_blank', 'noopener'); return; }
     if (act === 'capLogGo') { go('capLog'); return; }
     if (act === 'capWalletGo') { go('capWallet'); return; }
     if (act === 'capBack') { go('capLive'); return; }

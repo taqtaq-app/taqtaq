@@ -61,4 +61,6 @@ Maps & Navigation (alternative: Travel & Local). Recommended: Maps & Navigation.
 - Listing says cash only, no commission, no subscription → true today; no payment code exists.
 - Listing says the app does not run in the background and an unseen request expires in 3 minutes → true; RELIABILITY.md records the same.
 - Listing says name/phone are seen by the other side after accept → matches policy §4 and the consent text.
-- Nothing in the listing promises push notifications, tracking, accounts or online payment, none of which exist.
+- The app has no rider accounts (a rider types a name and phone per trip) and captain accounts exist only for drivers who sign up and are approved. The listing must not promise rider sign-up, tracking or online payment.
+- Push notifications exist for captains only, and only after the captain taps «شغّل الإشعارات» on his own screen. The listing does not promise notifications to riders.
+- Account deletion: the captain can delete his account from his own screen, and anyone can request deletion without signing in at https://taqtaq.onrender.com/delete-account. The same link goes in the Data deletion field in Play Console.

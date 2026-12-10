@@ -58,3 +58,23 @@ Fill this form exactly as below. It must agree with /privacy and with the in-app
 | Coordinates go to OpenStreetMap for the map and route | Location: collected + shared with a service provider |
 | Photos deleted on rejection, closure or request; trip records kept | Deletion: YES, with the same wording |
 | No ads, no selling, no analytics | No advertising or analytics data types ticked |
+
+## Data deletion (the new questions in the same form)
+
+- **Does your app let users create an account?** YES. The captain signup creates a server-side
+  identity: a captain record with a name and phone, and a token that authenticates him on every
+  request. The owner approves it before it works. So the account-deletion requirement applies.
+  The rider side is NOT an account: a rider types a name and phone per request, there is no
+  identity, no password, no login and nothing to authenticate. He is covered anyway because the
+  same deletion path removes his name and number from his trips.
+- **In-app path:** captain screen → «حذف حسابي وبياناتي» → confirm. Deletes immediately
+  (captain record, photos, push subscriptions, and the name/number on his trips).
+- **Web link:** https://taqtaq.onrender.com/delete-account — works with no sign-in, names the app
+  and the developer, and takes a request by phone number. Requests are listed in the owner panel
+  and fulfilled from there. Stated window: at most 7 days.
+- **Data types deleted:** everything declared as collected above, except the trip record itself.
+- **Data retained:** the trip record (stops, fare, times, status) with the name and phone removed.
+  Reason: accounting and dispute handling. This is stated in the privacy policy (§8.1).
+- **Account deletion covers:** name, phone, document type, plate or motor and chassis numbers,
+  ID photo, licence/invoice photo, push subscription, subscription requests, and the personal
+  fields on trips.

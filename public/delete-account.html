@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>حذف الحساب والبيانات — طق طق</title>
+<style>
+  :root { --ink:#1f2a26; --muted:#5c6b64; --line:#e2ded3; --bg:#faf7f0; --accent:#0f5c4a; --red:#b3261e; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.9 -apple-system,"Segoe UI",Tahoma,Arial,sans-serif; }
+  .wrap { max-width:760px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font-size:26px; margin:0 0 4px; }
+  .sub { color:var(--muted); font-size:14px; margin-bottom:26px; }
+  h2 { font-size:18px; margin:28px 0 8px; color:var(--accent); }
+  p, li { margin:6px 0; }
+  ul { padding-inline-start:20px; }
+  .box { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  a { color:var(--accent); }
+  label { display:block; font-weight:700; margin:14px 0 6px; font-size:15px; }
+  input, select, textarea { width:100%; font:inherit; padding:12px 14px; border:1.5px solid var(--line); border-radius:12px; background:#fff; color:var(--ink); }
+  input:focus, select:focus, textarea:focus { outline:2px solid var(--accent); outline-offset:1px; }
+  button { width:100%; margin-top:18px; font:inherit; font-weight:800; font-size:17px; padding:15px; border:0; border-radius:14px; background:var(--accent); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.5; }
+  .msg { margin-top:16px; padding:14px 16px; border-radius:12px; display:none; }
+  .msg.ok { display:block; background:#eef7f1; border:1px solid #bfe3cd; color:#12633f; }
+  .msg.err { display:block; background:#fdeeee; border:1px solid #f3c2c2; color:var(--red); }
+  .foot { margin-top:34px; color:var(--muted); font-size:13px; }
+  .steps { counter-reset:s; list-style:none; padding:0; }
+  .steps li { counter-increment:s; margin:10px 0; padding-inline-start:34px; position:relative; }
+  .steps li::before { content:counter(s); position:absolute; inset-inline-start:0; top:2px; width:24px; height:24px; border-radius:50%;
+    background:var(--accent); color:#fff; font-size:13px; font-weight:800; display:grid; place-items:center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>حذف الحساب والبيانات — طق طق</h1>
+  <div class="sub">تطبيق «طق طق» — تكتك إسكندرية والبحيرة · صاحب التطبيق: محمود المصري · آخر تحديث: 10 ديسمبر 2026</div>
+
+  <div class="box">
+    <p><b>لو حسابك جوه التطبيق (حساب كابتن):</b> تقدر تمسحه بنفسك في ثانية من جوه التطبيق:
+      شاشة الكابتن ← تحت خالص ← «حذف حسابي وبياناتي». المسح بيحصل على طول من غير ما تستنى حد.</p>
+    <p><b>ولو مش قادر تفتح التطبيق أو مسحت التطبيق من تليفونك:</b> سيب طلب من الفورم اللي تحت.
+      بننفذ الطلبات في مدة أقصاها <b>7 أيام</b>، وبنتأكد من الرقم قبل التنفيذ.</p>
+  </div>
+
+  <h2>إيه اللي بيتمسح</h2>
+  <ul>
+    <li>حساب الكابتن نفسه: الاسم، رقم الموبايل، ونوع الورق (رخصة أو فاتورة) وأرقام اللوحة أو الموتور والشاسيه.</li>
+    <li>صور البطاقة والرخصة/الفاتورة اللي رفعتها وقت التسجيل — بتتشال من السيرفر نهائي.</li>
+    <li>اشتراك الإشعارات بتاع تليفونك، فمش هيوصلك أي إشعار بعد كده.</li>
+    <li>اسمك ورقم موبايلك من كل المشاوير اللي اتعملت بحسابك، ومن طلبات الأبونية لو كنت سجلت واحدة.</li>
+    <li>لو كنت راكب: اسمك ورقمك من المشاوير اللي طلبتها من الجهاز ده.</li>
+  </ul>
+
+  <h2>إيه اللي بيفضل (وبنقولها صريح)</h2>
+  <ul>
+    <li>سجل المشوار نفسه: الموقف، الأجرة، وقت الطلب، وحالة المشوار — بس من غير اسمك ولا رقمك. بنحتفظ بيه كسجل حسابي للمشروع، ومش بيرجع لحد تاني.</li>
+    <li>لو الجهات الرسمية طلبت سجل في حالة نزاع، بنتعامل مع الطلب بالقانون المعمول بيه.</li>
+  </ul>
+
+  <h2>طلب حذف</h2>
+  <form id="df" novalidate>
+    <label for="phone">رقم الموبايل اللي سجلت بيه</label>
+    <input id="phone" name="phone" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx" required>
+    <label for="role">إنت مين</label>
+    <select id="role" name="role">
+      <option value="captain">كابتن</option>
+      <option value="rider">راكب</option>
+    </select>
+    <label for="note">حاجة تحب تقولها (اختياري)</label>
+    <textarea id="note" name="note" rows="3" placeholder="مثال: عايز أمسح حسابي وصورى"></textarea>
+    <button id="send" type="submit">ابعت طلب الحذف</button>
+    <div class="msg" id="msg"></div>
+  </form>
+
+  <h2>بعد ما تبعت</h2>
+  <ol class="steps">
+    <li>بيوصلك تأكيد على الشاشة دي برقم الطلب.</li>
+    <li>بنتأكد إن الرقم بتاعك، وبنمسح البيانات في مدة أقصاها 7 أيام.</li>
+    <li>لو حابب تعرف إيه اللي حصل، ابعت على نفس العنوان اللي في سياسة الخصوصية واكتب رقم الطلب.</li>
+  </ol>
+
+  <p class="foot">التفاصيل الكاملة عن البيانات في <a href="/privacy">سياسة الخصوصية</a>. التطبيق: طق طق — taqtaq.onrender.com</p>
+</div>
+<script>
+(function () {
+  var f = document.getElementById('df'), msg = document.getElementById('msg'), btn = document.getElementById('send');
+  f.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var phone = (document.getElementById('phone').value || '').replace(/[^\d+]/g, '');
+    msg.className = 'msg';
+    if (phone.length < 9) { msg.className = 'msg err'; msg.textContent = 'اكتب رقم موبايل صحيح.'; return; }
+    btn.disabled = true; btn.textContent = 'بيبعت…';
+    fetch('/api/delete-request', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ phone: phone, role: document.getElementById('role').value, note: document.getElementById('note').value })
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        btn.disabled = false; btn.textContent = 'ابعت طلب تاني';
+        if (!x.ok) { msg.className = 'msg err'; msg.textContent = (x.j && x.j.error) || 'مش قادر أبعت الطلب دلوقتي.'; return; }
+        msg.className = 'msg ok';
+        msg.textContent = 'طلبك اتسجل. رقم الطلب: ' + x.j.id + ' — بنمسح البيانات في مدة أقصاها ' + x.j.days + ' أيام.';
+        f.reset();
+      })
+      .catch(function () { btn.disabled = false; btn.textContent = 'ابعت طلب الحذف'; msg.className = 'msg err'; msg.textContent = 'مفيش نت. جرّب تاني.'; });
+  });
+})();
+</script>
+</body>
+</html>
