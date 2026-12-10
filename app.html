@@ -1317,9 +1317,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
 
   /* ===== الأرقام اللي بتتعدل من هنا وبس ===== */
   var FARE = {
-    base: 10,          /* الافتتاحي — رقم مبدئي لحد ما يتحدد */
-    perKm: 10,
-    perMin: 0.5,
+    perKm: 10,         /* ١٠ جنيه للكيلو، كل حاجة داخلة — رقم صاحب المشروع */
     minFare: 20,          /* الحد الأدنى في إسكندرية والبحيرة زي ما صاحب المشروع حدده */
     rtDiscount: 25,
     nightOn: true,     /* زيادة الليل — خليها false تشيلها من الحساب والشاشات خالص */
@@ -1331,9 +1329,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
 
   function tariffDefaults(gov) {
     return {
-      base: FARE.base,
       perKm: FARE.perKm,
-      perMin: FARE.perMin,
       minFare: FARE.minFare,
       rtDiscount: FARE.rtDiscount,
       nightOn: FARE.nightOn,
@@ -1474,10 +1470,10 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var km = input.km * factor;
     var mins = input.mins * factor;
 
-    var base = t.base;
+    /* الأجرة = الكيلو × سعر الكيلو. مفيش افتتاحي ومفيش سعر للدقيقة،
+       وأي حاجة أقل من الحد الأدنى بتترفع له. */
     var kmCost = km * t.perKm;
-    var minCost = mins * t.perMin;
-    var subtotal = base + kmCost + minCost;
+    var subtotal = kmCost;
     var optAdj = subtotal * (mult - 1);
     var discount = input.roundTrip ? kmCost * mult * (t.rtDiscount / 100) : 0;
     var after = subtotal + optAdj - discount;
@@ -1498,9 +1494,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       mins: mins,
       perKmRoundTrip: Math.round(t.perKm * (1 - t.rtDiscount / 100) * 100) / 100,
       lines: [
-        { label: 'الافتتاحي', value: base, hide: base < 0.01 },
         { label: 'الكيلومترات (' + (Math.round(km * 10) / 10) + ' كم × ' + t.perKm + ')', value: kmCost, hide: kmCost < 0.01 },
-        { label: 'الوقت (' + mins + ' دقيقة × ' + t.perMin + ')', value: minCost, hide: minCost < 0.01 },
         { label: 'فرق نوع التكتك', value: optAdj, hide: Math.abs(optAdj) < 0.01 },
         { label: 'خصم الذهاب والعودة (' + t.rtDiscount + '% على الكيلومترات)', value: -discount, hide: !input.roundTrip },
         { label: 'زيادة الليل (' + t.nightPct + '%)', value: nightFee, hide: nightFee < 0.01 },
