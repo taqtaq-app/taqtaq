@@ -2509,7 +2509,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         ? '<button class="btn ghost sm mt8" data-act="capMode">معاك تكتك؟ افتح شاشة الكابتن</button>'
         : '<button class="btn ghost sm mt8" data-act="register">معاك تكتك؟ سجّل نفسك كابتن</button>') +
       '</div></div>' + bnav('home') + picker() + menuSheet() +
-      (S.toast ? '<div class="toast">' + S.toast + '</div>' : '') + '</div>';
+      '</div>';
   }
 
   function options() {
@@ -3237,29 +3237,22 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
       '<div class="about-brand">' + (B.icon ? '<img src="' + B.icon + '" alt="">' : '') +
         '<span><span class="ab-n">' + B.name + '</span><br><span class="ab-l">' + B.latin + '</span></span></div>' +
-      '<div class="h1">إيه ده بالظبط؟</div>' +
-      '<div class="muted">نسخة تجريبية لتطبيق ' + B.name + '، بخريطة حقيقية، للراكب وللكابتن على نفس الجهاز.</div>' +
-      '<div class="h2">اللي شغال فعلاً</div>' +
-      '<div class="footnote">' +
-      '• خريطة حقيقية (OpenStreetMap) مع بحث عن العناوين، والمسافة والوقت من الطريق الفعلي على الخريطة.<br>' +
-      '• حساب السعر بالكيلو والوقت، والافتتاحي، وأقل سعر، وكل رقم تعدّله من شاشة التسعيرة.<br>' +
-      '• ذهاب فقط أو ذهاب وعودة بخصم، وزيادة ليلية، ورسوم انتظار.<br>' +
-      '• تسعيرتين: إسكندرية والبحيرة.<br>' +
-      '• شاشة كابتن: بتفتح الخريطة، التطبيق بيتابع موقعك لحظة بلحظة، وبيسجل المسافة اللي مشيتها فعلاً، وبيحاول يقفل الشاشة عشان متطفيش.<br>' +
-      '• الراكب على نفس الجهاز بيشوف موقع الكابتن على الخريطة.<br>' +
-      '• تسجيل كابتن بنفسه، وقايمة كباتن، وأبونية لجنوب إسكندرية وكفر الدوار.<br>' +
-      '• سجل مشاوير ولوحة تشغيل. الدفع كاش، ومن غير عمولة: الكابتن ياخد المشوار كامل.' +
-      '</div>' +
-      '<div class="h2">اللي لسه ناقص عشان تشتغل بجد</div>' +
-      '<div class="footnote">' +
-      '• <b>ملف واحد مش بيخلي تليفونين يشوفوا بعض.</b> الراكب والكابتن بيشوفوا بعض هنا لأنهم على نفس الجهاز. عشان كابتن على تليفونه والراكب على تليفونه يشوفوا بعض، لازم سيرفر صغير يبقى في النص: المشوار يتكتب فيه، والموقع يتبعتله من الكابتن ويتقرأ منه عند الراكب. ده الخطوة الجاية.<br>' +
-      '• إشعار للكابتن أول ما يجيله مشوار، وتطبيق مخصص للسواق.<br>' +
-      '• خريطة ومسار من خدمات مجانية (OpenStreetMap وNominatim وOSRM). لو زاد الاستخدام لازم مزود خرائط مدفوع، لأن الخدمات المجانية دي مش للاستخدام التجاري الكثيف.<br>' +
-      '• تحصيل وتسوية حساب الكباتن آخر اليوم، وإيصال للمشوار.<br>' +
-      '• ترخيص نقل الركاب والتأمين على الركاب. ده أهم حاجة قبل ما تشغّل حد معاك.<br>' +
-      '• دعم وشكاوى وسياسة إلغاء.' +
-      '</div>' +
-      '<div class="note">النسخة دي للعرض والتجربة، مش للتشغيل الفعلي.</div>' +
+      '<div class="h1">تكتك على الخط، بسعر واضح قبل ما تركب</div>' +
+      '<div class="muted">الراكب بيطلب من الموقف، والكابتن بيقبل من تليفونه، وكل حاجة بتظهر للطرفين على طول.</div>' +
+      '<div class="h2">إحنا فين</div>' +
+      '<div class="footnote">إسكندرية والبحيرة. الخطوط الشغالة دلوقتي: الخط الوسطاني، جنوب إسكندرية، وكفر الدوار. كل خط له مواقفه بالترتيب، والراكب بيختار الموقف اللي رايح له.</div>' +
+      '<div class="h2">الأجرة بتتحسب إزاي</div>' +
+      '<div class="footnote">على الخط: أجرة ثابتة لكل موقف، وبتشوفها قبل ما تطلب. وجوه المدن اللي لها تسعيرة رسمية، التطبيق مش بيحسب سعر — الأجرة بالاتفاق بينك وبين الكابتن. الأرقام اللي في شاشة التسعيرة هي اللي بيحسب بيها التطبيق، وصاحب المشروع هو اللي بيعدلها.</div>' +
+      '<div class="h2">الفلوس</div>' +
+      '<div class="footnote">بتدفع كاش للكابتن على المشوار. التطبيق مش بيمسك فلوس، ومفيش رصيد عندنا، ومفيش عمولة على الكابتن — المشوار كله للكابتن.</div>' +
+      '<div class="h2">بتركب كل يوم؟</div>' +
+      '<div class="footnote">فيه أبونية لجنوب إسكندرية وكفر الدوار بتوفر على المشاوير اليومية.</div>' +
+      '<button class="btn ghost sm mt8" data-act="subs">شوف الأبونية</button>' +
+      '<div class="h2">محتاج حد؟</div>' +
+      '<div class="footnote">لو فيه مشكلة في مشوار أو في حسابك، ابعتلنا من هنا وهنرد عليك.</div>' +
+      '<button class="btn ghost sm mt8" data-act="suggest">ابعت اقتراح أو مشكلة</button>' +
+      '<div class="h2">حاجة تعرفها</div>' +
+      '<div class="footnote">الإشعارات بتوصل وإنت فاتح التطبيق. لو قافل التطبيق مش هيوصلك إشعار — ده حد النسخة الحالية، والشغل عليه جاي.</div>' +
       '</div></div>';
   }
 
@@ -3700,7 +3693,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         ? '<button class="btn ghost sm mt8" data-act="capMode">معاك تكتك؟ افتح شاشة الكابتن</button>'
         : '<button class="btn ghost sm mt8" data-act="register">معاك تكتك؟ سجّل نفسك كابتن</button>') +
       '<button class="btn ghost sm mt8" data-act="suggest">فيه خط ناقص؟ اقترحه</button>' +
-      '</div>' + bnav('station') + (S.toast ? '<div class="toast">' + S.toast + '</div>' : '') + '</div>';
+      '</div>' + bnav('station') + menuSheet() + '</div>';
   }
 
   function lineStops() {
@@ -4790,7 +4783,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       (g.msg ? '<div class="note" style="color:#0E6B63">' + sgEsc(g.msg) + '</div>' : '') +
       '<button class="btn mt12" data-act="sgSend">' + (g.busy ? 'بيبعت…' : 'ابعت الاقتراح') + '</button>' +
       '<button class="btn ghost sm mt8" data-act="station">ارجع للموقف</button>' +
-      '</div>' + bnav('station') + '</div>';
+      '</div>' + bnav('station') + menuSheet() + '</div>';
   }
 
   function sgSend() {
@@ -5008,9 +5001,15 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '</div></div>';
   }
 
+  function toastHtml() {
+    return S.toast ? '<div class="toast">' + sgEsc(S.toast) + '</div>' : '';
+  }
   function render() {
     if (!root) return;
     root.innerHTML = screenHtml() + ownCardHtml() + bannerHtml() + ovlHtml();
+    /* التوست بيتحط جوه الشاشة نفسها، فكل شاشة بتوريه من غير ما كل شاشة تفتكر */
+    var scrEl = root.querySelector('.scr');
+    if (scrEl && S.toast) scrEl.insertAdjacentHTML('beforeend', toastHtml());
     afterRender();
   }
 
