@@ -4053,7 +4053,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var rows = (t.rides || []).slice(0, 20).map(function (r) {
       return '<div class="reqcard"><div class="rq-top"><span class="rq-t">' + sgEsc(r.to || '') + '</span>' +
         '<span class="badge">' + capStatus(r) + '</span></div>' +
-        '<div class="s">' + sgEsc(r.from || '') + ' · ' + (r.fareMode === 'agree' ? 'بالاتفاق' : (r.fare == null ? '—' : C.moneyShort(r.fare))) + ' · ' + clockLabel(r.createdAt) + '</div></div>';
+        '<div class="s">' + sgEsc(r.from || '') + ' · ' + (r.fareMode === 'agree' ? 'بالاتفاق' : (r.fare == null ? '—' : C.moneyShort(r.fare))) + ' · ' + C.clockLabel(r.createdAt) + '</div></div>';
     }).join('') || '<div class="empty">مفيش مشاوير لسه.</div>';
     return '<div class="scr">' + head +
       '<div class="stats"><div class="stat wide"><div class="k">كاش النهاردة</div><div class="v">' + C.moneyShort(today.cash || 0) + '</div></div>' +
