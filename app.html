@@ -879,8 +879,8 @@ body{
 .zlist{flex:1;overflow-y:auto;padding:0 14px 20px}
 .zitem{display:flex;align-items:center;gap:10px;padding:14px 2px;border-bottom:1px solid #F2E9DB;cursor:pointer;
   background:none;border:0;width:100%;text-align:right;font:inherit}
-.zitem .zn{flex:1;font-weight:700;font-size:15px}
-.zitem .zd{font-size:12px;color:#8a8f98}
+.zitem .zn{flex:1 1 auto;min-width:0;font-weight:700;font-size:15px}
+.zitem .zd{flex:0 1 auto;min-width:0;max-width:62%;font-size:12px;color:#8a8f98;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sheetmenu{position:absolute;inset:0;background:rgba(0,0,0,.45);z-index:10;display:flex;align-items:flex-end}
 .sheetmenu .inner{background:#fff;width:100%;border-radius:22px 22px 0 0;padding:14px 16px 20px;max-height:80%;
   overflow-y:auto}
@@ -1320,8 +1320,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     base: 10,          /* الافتتاحي — رقم مبدئي لحد ما يتحدد */
     perKm: 10,
     perMin: 0.5,
-    minAlex: 20,
-    minBeh: 18,
+    minFare: 20,          /* الحد الأدنى في إسكندرية والبحيرة زي ما صاحب المشروع حدده */
     rtDiscount: 25,
     nightOn: true,     /* زيادة الليل — خليها false تشيلها من الحساب والشاشات خالص */
     nightPct: 25,
@@ -1335,7 +1334,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       base: FARE.base,
       perKm: FARE.perKm,
       perMin: FARE.perMin,
-      minFare: gov === 'beh' ? FARE.minBeh : FARE.minAlex,
+      minFare: FARE.minFare,
       rtDiscount: FARE.rtDiscount,
       nightOn: FARE.nightOn,
       nightPct: FARE.nightPct,
@@ -1350,7 +1349,6 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     tariffs: { alex: tariffDefaults('alex'), beh: tariffDefaults('beh') },
     profile: { name: '', phone: '', rating: 4.9 },
     commission: 0,
-    drivers: [],
     rides: [],
     subs: [],
     saved: { home: null, work: null },
@@ -1432,9 +1430,6 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         });
       }
       if (typeof saved.commission === 'number') s.commission = saved.commission;
-      /* الكباتن التجريبيين اللي كانوا متحفظين على أجهزة المستخدمين بيتشالوا،
-         عشان مفيش كابتن وهمي يفضل ظاهر في التطبيق. */
-      if (Array.isArray(saved.drivers)) s.drivers = saved.drivers.filter(function (d) { return ['d1', 'd2', 'd3'].indexOf(d && d.id) < 0; });
       if (Array.isArray(saved.rides)) s.rides = saved.rides;
       if (Array.isArray(saved.subs)) s.subs = saved.subs;
       if (saved.saved && typeof saved.saved === 'object') s.saved = saved.saved;
@@ -2333,10 +2328,6 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
   function zname(id) { var z = C.zone(S.gov, id); return z ? z.name : ''; }
   function plab() { return S.pickupLoc ? (S.pickupLoc.short || S.pickupLoc.label) : 'من'; }
   function dlab() { return S.destLoc ? (S.destLoc.short || S.destLoc.label) : 'إلى'; }
-  function driver(id) {
-    for (var i = 0; i < store.drivers.length; i++) if (store.drivers[i].id === id) return store.drivers[i];
-    return null;
-  }
   function optOf(id) {
     for (var i = 0; i < C.OPTIONS.length; i++) if (C.OPTIONS[i].id === id) return C.OPTIONS[i];
     return C.OPTIONS[0];
@@ -2421,7 +2412,6 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       ['ownCap', 'تكتكك', 'تكتكك ومفتاح «متاح للطلبات»', '🛺'],
       ['captain', 'شاشة الكابتن', 'خريطة وموقع مباشر للكابتن', '◉'],
       ['tariff', 'التسعيرة', 'كل رقم في الحساب تعدّله من هنا', '₤'],
-      ['drivers', 'الكباتن', 'سجّل كابتن أو ضيفه بنفسك', '⌂'],
       ['ops', 'لوحة التشغيل', 'مشاوير النهاردة والعمولة', '▤'],
       ['history', 'مشاويري', 'كل مشوار ركبته ودفعت كام', '≡'],
       ['subs', 'الأبونية', 'جنوب إسكندرية وكفر الدوار', '★'],
@@ -2524,7 +2514,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<button class="btn accent" data-act="toOptions" ' + (ready ? '' : 'disabled') + '>شوف السعر</button>' +
       (API.on
         ? '<button class="btn ghost sm mt8" data-act="capMode">معاك تكتك؟ افتح شاشة الكابتن</button>'
-        : '<button class="btn ghost sm mt8" data-act="register">معاك تكتك؟ سجّل نفسك كابتن</button>') +
+        : '') +
       '</div></div>' + bnav('home') + picker() + menuSheet() +
       '</div>';
   }
@@ -2880,7 +2870,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var today = store.rides.filter(function (r) { return C.dayKey(r.ts) === C.todayKey(); });
     var sum = today.reduce(function (a, r) { return a + r.fare; }, 0);
     var body = rides.length ? rides.map(function (r) {
-      var d = driver(r.driverId);
+      var d = null;
       return '<div class="lrow tap" data-act="openRide" data-v="' + r.id + '"><div class="main"><div class="t">' + r.from + ' ← ' + r.to + '</div>' +
         '<div class="s">' + C.clockLabel(r.ts) + ' · ' + (d ? d.name : 'سواق محذوف') + ' · ' + r.km.toFixed(1) + ' كم' + (r.roundTrip ? ' · ذهاب وعودة' : '') + '</div></div>' +
         '<div class="amt">' + C.moneyShort(r.fare) + '</div></div>';
@@ -2916,125 +2906,6 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<div class="mt12">' + cards + '</div>' +
       '<div class="note">طلب الاشتراك بيتسجل على السيرفر باسم رقمك، والدفع لسه مش مربوط بأي بوابة. مفيش فلوس بتتحصل من التطبيق.</div>' +
       '</div>' + bnav('subs') + menuSheet() + '</div>';
-  }
-
-  function register() {
-    var r = S.reg;
-    var g = C.GOVS[r.gov || 'alex'];
-    if (r.step === 'done') {
-      return '<div class="scr">' + topbar('تسجيل كابتن', { back: false }) +
-        '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
-        '<div class="center" style="padding:24px 0 4px"><div class="okmark">✓</div>' +
-        '<div class="h1">تم تسجيلك يا ' + (r.name || '') + '</div>' +
-        '<div class="muted">تسجيلك اتحفظ على الجهاز ده، ورقم تكتك ' + r.plate + ' اتسجل معاك.</div></div>' +
-        '<div class="note">التسجيل ده على الجهاز ده بس. أول ما يبقى فيه سيرفر، البيانات هتتزامن مع باقي التليفونات.</div>' +
-        '</div>' +
-        '<div style="padding:12px 16px 16px"><button class="btn accent" data-act="home">تمام</button>' +
-        '<button class="btn ghost sm mt8" data-act="home">تمام، رجعني للرئيسية</button></div></div>';
-    }
-    if (r.step === 'confirm') {
-      var rows = [
-        ['الاسم', r.name], ['الموبايل', r.phone], ['رقم التكتك', r.plate],
-        ['المحافظة', C.GOVS[r.gov].name], ['المنطقة', C.zone(r.gov, r.zone).name]
-      ];
-      return '<div class="scr">' + topbar('راجع بياناتك') +
-        '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
-        '<div class="h1">البيانات صح كده؟</div>' +
-        '<div class="muted">لو فيه حاجة غلط، ارجع عدّلها قبل ما تأكّد.</div>' +
-        '<div class="mt12">' + rows.map(function (x) {
-          return '<div class="field"><span class="fl">' + x[0] + '</span><span style="font-weight:800;font-size:15px">' + (x[1] || '—') + '</span></div>';
-        }).join('') + '</div>' +
-        '<div class="note">بياناتك وصورك بتوصل لصاحب المشروع عشان يراجعها قبل ما تشتغل. مش بتظهر للركاب.</div>' +
-        '</div>' +
-        '<div style="padding:12px 16px 16px"><button class="btn accent" data-act="regConfirm">أكّد التسجيل</button>' +
-        '<button class="btn ghost sm mt8" data-act="regBack">رجّع عدّل</button></div></div>';
-    }
-    return '<div class="scr">' + topbar('تسجيل كابتن') +
-      '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
-      '<div class="h1">سجّل نفسك كابتن</div>' +
-      '<div class="muted">املا البيانات وصور التحقق. صاحب المشروع بيراجعها، وبعد موافقته تقدر تستقبل طلبات خطك.</div>' +
-      '<div class="mt12">' +
-      '<div class="field"><span class="fl">الاسم<small>زي ما عايز يظهر للركاب</small></span><input data-field="regName" dir="rtl" style="width:56%;text-align:right" value="' + (r.name || '') + '"></div>' +
-      '<div class="field"><span class="fl">الموبايل<small>الرقم اللي الراكب يتصل بيه</small></span><input data-field="regPhone" dir="ltr" inputmode="tel" style="width:56%;text-align:right" value="' + (r.phone || '') + '" placeholder="0100 000 0000"></div>' +
-      '<div class="field"><span class="fl">رقم التكتك<small>اللي مكتوب على اللوحة</small></span><input data-field="regPlate" dir="rtl" style="width:56%;text-align:right" value="' + (r.plate || '') + '" placeholder="س ق ط 1234"></div>' +
-      '<div class="field"><span class="fl">المحافظة</span><div class="seg" style="margin:0;width:56%">' +
-      '<button class="' + (r.gov === 'alex' ? 'on' : '') + '" data-act="regGov" data-v="alex">إسكندرية</button>' +
-      '<button class="' + (r.gov === 'beh' ? 'on' : '') + '" data-act="regGov" data-v="beh">البحيرة</button></div></div>' +
-      '<div class="field"><span class="fl">المنطقة<small>اللي بتشتغل فيها غالباً</small></span><select data-field="regZone" style="width:56%;padding:9px;border-radius:10px;border:1px solid #e4e4ea;font:inherit;font-weight:700">' +
-      g.zones.map(function (z) {
-        return '<option value="' + z.id + '" ' + (r.zone === z.id ? 'selected' : '') + '>' + z.name + '</option>';
-      }).join('') + '</select></div>' +
-      '</div>' +
-      (r.error ? '<div class="note" style="background:#fdeaea;border-color:#f3bcbc;color:#8c1d1d">' + r.error + '</div>' : '') +
-      '</div>' +
-      '<div style="padding:12px 16px 16px"><button class="btn accent" data-act="regNext">كمّل</button></div></div>';
-  }
-
-  function tariffScreen() {
-    var g = S.tariffGov;
-    var t = store.tariffs[g];
-    function field(label, hint, key, step) {
-      return '<div class="field"><span class="fl">' + label + '<small>' + hint + '</small></span>' +
-        '<input type="number" inputmode="decimal" dir="ltr" step="' + step + '" data-field="' + key + '" data-gov="' + g + '" value="' + t[key] + '"' + (S.tariffCanEdit ? '' : ' disabled') + '></div>';
-    }
-    var sample = C.fare({ tariff: t, optionId: 'normal', km: 5, mins: 15, roundTrip: false, night: false, waitMin: 0 });
-    var sampleRT = C.fare({ tariff: t, optionId: 'normal', km: 5, mins: 15, roundTrip: true, night: false, waitMin: 0 });
-    return '<div class="scr">' + topbar('التسعيرة') +
-      '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
-      '<div class="govtabs"><button class="' + (g === 'alex' ? 'on' : '') + '" data-act="tgov" data-v="alex">الإسكندرية</button>' +
-      '<button class="' + (g === 'beh' ? 'on' : '') + '" data-act="tgov" data-v="beh">البحيرة</button></div>' +
-      (function () {
-        var m = S.tariffMeta || {};
-        if (!S.tariffLoaded) setTimeout(hydrateSettings, 0);
-        return '<div class="tiny">' + (m.fromServer
-          ? 'التسعيرة دي محفوظة على السيرفر' + (m.by ? ' — آخر تعديل: ' + m.by : '') + '، وأي تعديل بيوصل لكل التليفونات.'
-          : 'التسعيرة دي لسه محلية على الجهاز ده. أول ما تتعدّل من حساب المشرف هتتحفظ على السيرفر.') + '</div>' +
-          (S.tariffCanEdit ? '' : '<div class="note mt8">التسعيرة بيعدّلها صاحب المشروع أو مدير النظام. إنت شايفها بس.</div>');
-      })() +
-      field('الافتتاحي', 'تقديري — عدّله إنت', 'base', 0.5) +
-      field('سعر الكيلو', 'الافتراضي ١٠ ج.م — عدّله إنت', 'perKm', 0.25) +
-      field('سعر الدقيقة', 'لكل دقيقة انتظار أو سير', 'perMin', 0.25) +
-      field('أقل سعر للمشوار', 'الحد الأدنى اللي بتقبضه', 'minFare', 1) +
-      field('خصم الذهاب والعودة', '% بتتخصم من كيلومترات العودة', 'rtDiscount', 1) +
-      field('زيادة الليل', 'نسبة % من ١٠ بالليل لـ ٦ الصبح', 'nightPct', 1) +
-      field('رسوم الانتظار للدقيقة', 'بعد أول دقايق مجانية', 'waitPerMin', 0.25) +
-      field('دقايق انتظار مجانية', 'قبل ما تبدأ تحسب', 'waitFreeMin', 1) +
-      field('متوسط السرعة', 'كم/ساعة — بيحدد حساب الوقت', 'avgSpeed', 1) +
-      '<div class="field"><span class="fl">زيادة الليل شغالة<small>اقفلها لو مش عايزها</small></span>' +
-      '<label class="sw"><input type="checkbox" data-field="nightOn" data-gov="' + g + '" ' + (t.nightOn ? 'checked' : '') + (S.tariffCanEdit ? '' : ' disabled') + '><span></span></label></div>' +
-      '<div class="field"><span class="fl">رسوم الانتظار شغالة<small>اقفلها لو مش عايزها</small></span>' +
-      '<label class="sw"><input type="checkbox" data-field="waitOn" data-gov="' + g + '" ' + (t.waitOn ? 'checked' : '') + (S.tariffCanEdit ? '' : ' disabled') + '><span></span></label></div>' +
-      '<div class="note">مثال ٥ كم من غير ليل ولا انتظار: ذهاب فقط = <b id="sample">' + C.moneyShort(sample.total) + '</b> · ذهاب وعودة = <b id="sample2">' + C.moneyShort(sampleRT.total) + '</b><br>الكيلو في الذهاب والعودة = ' + (t.perKm * (1 - t.rtDiscount / 100)) + ' ج.م بدل ' + t.perKm + '</div>' +
-      '<button class="btn ghost sm mt12" data-act="resetTariff">رجّع الأرقام الأصلية</button>' +
-      '</div></div>';
-  }
-
-  function driversScreen() {
-    var list = store.drivers.map(function (d) {
-      return '<div class="lrow"><div class="avatar sm">' + initials(d.name) + '</div>' +
-        '<div class="main"><div class="t">' + d.name + (d.self ? ' <span class="badge">سجّل نفسه</span>' : '') + '</div>' +
-        '<div class="s">' + (d.gov === 'alex' ? 'إسكندرية' : 'البحيرة') + ' · ' + C.zone(d.gov, d.zone).name + ' · ' + d.plate + '</div></div>' +
-        '<button class="btn sm ghost" style="width:auto;padding:0 12px" data-act="delDriver" data-v="' + d.id + '">حذف</button></div>';
-    }).join('') || '<div class="empty">مفيش كباتن لسه.<br>سلّم الموبايل لأي كابتن وسجّل نفسه من فوق.</div>';
-    var g = S.nd.gov || 'alex';
-    return '<div class="scr">' + topbar('الكباتن') +
-      '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
-      '<button class="btn outline" data-act="register">سجّل كابتن جديد</button>' +
-      '<div class="muted mt8">دي قايمة محلية على الجهاز ده للتجربة. في النسخة اللي على السيرفر الراكب مش بيختار كابتن: الطلب بيروح لكباتن الخط، وأول واحد يقبله ياخده، والكابتن ياخد المشوار كامل من غير عمولة.</div>' +
-      '<div class="h2">القايمة (' + store.drivers.length + ')</div>' + list +
-      '<div class="h2">أو ضيف كابتن بنفسك</div>' +
-      '<div class="field"><span class="fl">الاسم</span><input data-field="ndName" dir="rtl" style="width:58%;text-align:right" value="' + (S.nd.name || '') + '"></div>' +
-      '<div class="field"><span class="fl">رقم التكتك</span><input data-field="ndPlate" dir="rtl" style="width:58%;text-align:right" value="' + (S.nd.plate || '') + '" placeholder="س ق ط 1234"></div>' +
-      '<div class="field"><span class="fl">الموبايل</span><input data-field="ndPhone" dir="ltr" style="width:58%;text-align:right" value="' + (S.nd.phone || '') + '" placeholder="0100 000 0000"></div>' +
-      '<div class="field"><span class="fl">المحافظة</span><div class="seg" style="margin:0;width:58%">' +
-      '<button class="' + (g === 'alex' ? 'on' : '') + '" data-act="ndGov" data-v="alex">إسكندرية</button>' +
-      '<button class="' + (g === 'beh' ? 'on' : '') + '" data-act="ndGov" data-v="beh">البحيرة</button></div></div>' +
-      '<div class="field"><span class="fl">المنطقة</span><select data-field="ndZone" style="width:58%;padding:9px;border-radius:10px;border:1px solid #e4e4ea;font:inherit;font-weight:700">' +
-      C.GOVS[g].zones.map(function (z) {
-        return '<option value="' + z.id + '" ' + (S.nd.zone === z.id ? 'selected' : '') + '>' + z.name + '</option>';
-      }).join('') + '</select></div>' +
-      '<button class="btn accent mt12" data-act="addDriver">ضيف الكابتن</button>' +
-      '</div></div>';
   }
 
   function loadBoard() {
@@ -3099,7 +2970,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       per[r.driverId].sum += r.fare;
     });
     var perRows = Object.keys(per).map(function (id) {
-      var d = driver(id);
+      var d = null;
       var s = per[id];
       var detail = noCut
         ? s.n + ' مشوار · كامل من غير عمولة'
@@ -3126,7 +2997,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<div class="h2">مشاوير النهاردة</div>' +
       (today.slice().reverse().map(function (r) {
         return '<div class="lrow"><div class="main"><div class="t">' + r.from + ' ← ' + r.to + '</div>' +
-          '<div class="s">' + C.clockLabel(r.ts) + ' · ' + (driver(r.driverId) ? driver(r.driverId).name : '—') + ' · ' + r.km.toFixed(1) + ' كم</div></div>' +
+          '<div class="s">' + C.clockLabel(r.ts) + ' · ' + '—' + ' · ' + r.km.toFixed(1) + ' كم</div></div>' +
           '<div class="amt">' + C.moneyShort(r.fare) + '</div></div>';
       }).join('') || '<div class="empty">مفيش حاجة النهاردة</div>') +
       '<div class="note">الفلوس كلها كاش مع الكابتن. الرقم ده بيقولك قد إيه المفروض يوصلك منه في آخر اليوم لو حبيت تحسب عمولة.</div>' +
@@ -3306,7 +3177,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
 
   function shareSheet() {
     var t = S.trip || {};
-    var d = driver(t.driverId);
+    var d = null;
     var txt = 'أنا في مشوار ' + B.name + ': ' + (t.from || '') + ' ← ' + (t.to || '') +
       (d ? ' مع الكابتن ' + d.name + ' (' + d.plate + ')' : '') +
       ' · ' + C.moneyShort(t.fare || 0) + ' كاش';
@@ -3521,7 +3392,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var r = null;
     for (var i = 0; i < store.rides.length; i++) if (store.rides[i].id === S.detailRide) r = store.rides[i];
     if (!r) return home();
-    var d = driver(r.driverId);
+    var d = null;
     var lines = (r.lines || []).filter(function (l) { return !l.hide; }).map(function (l) {
       return '<div class="line ' + (l.value < 0 ? 'neg' : '') + '"><span class="l">' + l.label + '</span><span>' + C.moneyShort(l.value) + '</span></div>';
     }).join('');
@@ -3609,7 +3480,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<button class="btn ghost sm mt8" data-act="home">حساب الأجرة بالكيلو</button>' +
       (API.on
         ? '<button class="btn ghost sm mt8" data-act="capMode">معاك تكتك؟ افتح شاشة الكابتن</button>'
-        : '<button class="btn ghost sm mt8" data-act="register">معاك تكتك؟ سجّل نفسك كابتن</button>') +
+        : '') +
       '<button class="btn ghost sm mt8" data-act="suggest">فيه خط ناقص؟ اقترحه</button>' +
       '</div>' + bnav('station') + menuSheet() + '</div>';
   }
@@ -4192,10 +4063,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       case 'suggest': return suggestScreen();
       case 'admin': return adminScreen();
       case 'tariff': return tariffScreen();
-      case 'drivers': return driversScreen();
       case 'ops': return ops();
       case 'about': return about();
-      case 'register': return register();
       case 'captain': return captain();
       case 'wallet': return walletScreen();
       case 'profile': return profileScreen();
@@ -5294,7 +5163,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (act === 'setOpt') { S.optionId = v; render(); return; }
     if (act === 'toEstimate') { go('estimate'); return; }
     if (act === 'toDrivers') {
-      if (!API.on) { go('drivers'); return; }
+      if (!API.on) { showToast('السيرفر مش متاح دلوقتي، جرّب تاني بعد شوية'); return; }
       if (!S.pickupLoc || !S.destLoc) { showToast('حدد نقطة الانطلاق والوصول'); return; }
       var agree = agreeFare();
       var ee = estimate();
@@ -5331,40 +5200,6 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       render();
       return;
     }
-    if (act === 'register') {
-      S.reg = { name: '', phone: '', plate: '', gov: S.gov, zone: C.GOVS[S.gov].zones[0].id, step: 'form', error: '' };
-      go('register');
-      return;
-    }
-    if (act === 'regGov') { S.reg.gov = v; S.reg.zone = C.GOVS[v].zones[0].id; render(); return; }
-    if (act === 'regBack') { S.reg.step = 'form'; render(); return; }
-    if (act === 'regNext') {
-      var rg = S.reg;
-      var nm = (rg.name || '').trim();
-      var ph = (rg.phone || '').replace(/[^0-9+]/g, '');
-      var pl = (rg.plate || '').trim();
-      if (nm.length < 3) { S.reg.error = 'اكتب اسمك كامل'; render(); return; }
-      if (ph.length < 8) { S.reg.error = 'رقم الموبايل مش كامل'; render(); return; }
-      if (pl.length < 3) { S.reg.error = 'اكتب رقم التكتك'; render(); return; }
-      var dup = store.drivers.filter(function (d) { return String(d.plate).replace(/\s/g, '') === pl.replace(/\s/g, ''); })[0];
-      if (dup) { S.reg.error = 'رقم التكتك ده متسجل قبل كده'; render(); return; }
-      S.reg.name = nm; S.reg.phone = ph; S.reg.plate = pl;
-      S.reg.error = '';
-      S.reg.step = 'confirm';
-      render();
-      return;
-    }
-    if (act === 'regConfirm') {
-      store.drivers.push({
-        id: C.uid('drv'), name: S.reg.name, plate: S.reg.plate, phone: S.reg.phone,
-        gov: S.reg.gov, zone: S.reg.zone, active: true, self: true
-      });
-      save();
-      S.reg.step = 'done';
-      render();
-      return;
-    }
-    if (act === 'regList') { go('drivers'); return; }
     if (act === 'menu') { S.menuOpen = true; render(); return; }
     if (act === 'closeMenu' || act === 'closeMenuBg') {
       if (act === 'closeMenuBg' && e.target !== el) return;
@@ -5381,11 +5216,9 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (act === 'capLogReload') { S.capLog.loaded = false; S.capLog.err = ''; capLogLoad(); return; }
     if (act === 'subs') { go('subs'); return; }
     if (act === 'tariff') { S.tariffGov = S.gov; go('tariff'); return; }
-    if (act === 'drivers') { go('drivers'); return; }
     if (act === 'ops') { go('ops'); return; }
     if (act === 'about') { go('about'); return; }
     if (act === 'tgov') { S.tariffGov = v; render(); return; }
-    if (act === 'ndGov') { S.nd.gov = v; S.nd.zone = C.GOVS[v].zones[0].id; render(); return; }
     if (act === 'resetTariff') {
       if (!S.tariffCanEdit) { showToast('التسعيرة بيعدّلها صاحب المشروع أو مدير النظام'); return; }
       store.tariffs[S.tariffGov] = JSON.parse(JSON.stringify(C.DEFAULTS.tariffs[S.tariffGov]));
@@ -5396,25 +5229,6 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
           .catch(function (e) { showToast('اتحفظت على الجهاز بس: ' + e.message); });
       }
       showToast('رجعت الأرقام الأصلية');
-      render();
-      return;
-    }
-    if (act === 'addDriver') {
-      var nd = S.nd || {};
-      if (!nd.name || !nd.plate) { showToast('اكتب الاسم ورقم التكتك'); return; }
-      store.drivers.push({
-        id: C.uid('drv'), name: nd.name, plate: nd.plate, phone: nd.phone || '',
-        gov: nd.gov || 'alex', zone: nd.zone || C.GOVS[nd.gov || 'alex'].zones[0].id, active: true
-      });
-      save();
-      S.nd = {};
-      showToast('السواق اتضاف');
-      render();
-      return;
-    }
-    if (act === 'delDriver') {
-      store.drivers = store.drivers.filter(function (d) { return d.id !== v; });
-      save();
       render();
       return;
     }
