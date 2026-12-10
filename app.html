@@ -2432,9 +2432,11 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         return '<button class="mitem" data-act="' + r[0] + '"><span class="mi">' + r[3] + '</span>' +
           '<span style="flex:1"><span class="mt">' + r[1] + '</span><br><span class="ms">' + r[2] + '</span></span></button>';
       }).join('') +
-      '<button class="mitem adminentry" data-act="menuAdmin"><span class="mi">⚙</span>' +
-      '<span style="flex:1"><span class="mt">' + (S.menuAdmin ? 'رجّع قايمة الراكب' : 'إدارة المشروع') + '</span><br>' +
-      '<span class="ms">' + (S.menuAdmin ? 'تقفل أدوات صاحب المشروع' : 'تكتكك والتسعيرة ولوحة التشغيل والأبونية') + '</span></span></button>' +
+      (S.isAdmin
+        ? '<button class="mitem adminentry" data-act="menuAdmin"><span class="mi">⚙</span>' +
+          '<span style="flex:1"><span class="mt">' + (S.menuAdmin ? 'رجّع قايمة الراكب' : 'إدارة المشروع') + '</span><br>' +
+          '<span class="ms">' + (S.menuAdmin ? 'تقفل أدوات صاحب المشروع' : 'تكتكك والتسعيرة ولوحة التشغيل والأبونية') + '</span></span></button>'
+        : '') +
       '<button class="btn ghost sm mt12" data-act="closeMenu">اقفل</button></div></div>';
   }
 
@@ -4439,10 +4441,12 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     });
   }
 
+  /* عدّاد الاقتراحات لصاحب المشروع بس، ومرة كل خمس دقايق، مش سؤال للسيرفر
+     مع كل رندر لكل زائر. */
   function loadSuggCount() {
-    if (!API.on) return;
+    if (!API.on || !S.isAdmin) return;
     var now = Date.now();
-    if (S.suggAt && now - S.suggAt < 20000) return;
+    if (S.suggAt && now - S.suggAt < 300000) return;
     S.suggAt = now;
     apiGet('/api/suggestions/count').then(function (j) {
       var n = (j && j.pending) || 0;
@@ -4520,15 +4524,16 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
   /* التسعيرة بيكتبها صاحب المشروع أو مدير النظام بس. مدير التشغيل بيشوفها للقراية،
      عشان مايحصلش إنه يعدّلها على الجهاز والسيرفر يرفضها فتختلف نسخة الجهاز عن السيرفر. */
   function loadTariffRole() {
-    if (!API.on || !adminTok()) { S.tariffCanEdit = false; return; }
+    if (!API.on || !adminTok()) { S.tariffCanEdit = false; S.isAdmin = false; return; }
     apiGet('/api/admin/me?token=' + encodeURIComponent(adminTok())).then(function (m) {
       var can = !!(m && (m.canManageAdmins || (m.admin && (m.admin.via === 'legacy' || m.admin.role === 'sys'))));
-      if (can !== !!S.tariffCanEdit) {
-        S.tariffCanEdit = can;
-        S.tariffLoaded = true;
-        if (S.screen === 'tariff') render();
-      }
-    }).catch(function () { S.tariffCanEdit = false; });
+      /* صاحب المشروع أو مشرف مسجّل: بندير المشروع بيظهر له هو بس */
+      var isAdm = !!(m && (m.admin || m.canManageAdmins));
+      var changed = (can !== !!S.tariffCanEdit) || (isAdm !== !!S.isAdmin);
+      S.tariffCanEdit = can;
+      S.isAdmin = isAdm;
+      if (changed) { S.tariffLoaded = true; render(); }
+    }).catch(function () { S.tariffCanEdit = false; S.isAdmin = false; });
   }
 
   function hydrateSettings() {
@@ -5436,7 +5441,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       searchState: 'idle', mapMsg: '', searchTimer: null, searchNote: '',
       banner: null, onlineSearch: null, onlineRoute: null, geo: '',
       cap: { km: 0, running: false, lat: null, lon: null, acc: null, wake: false, last: null, err: '', watchId: null },
-      menuOpen: false, menuAdmin: false, toast: '', nd: { gov: 'alex', zone: 'downtown' },
+      menuOpen: false, menuAdmin: false, isAdmin: false, toast: '', nd: { gov: 'alex', zone: 'downtown' },
       capLog: { loading: false, loaded: false, rides: [], expired: [], corridor: '', err: '', win: 'today' },
       ovl: null, promo: '', promoInput: '', routeChoice: 'fast', detailRide: null, comment: '', shareText: '', reqId: null,
       line: { corridor: null, stop: null }, capCorr: null,
