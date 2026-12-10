@@ -1394,12 +1394,6 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
-  /* باقات الأبونية: بتتقرا من إعدادات السيرفر لو صاحب المشروع عدّلها،
-     وإلا بترجع للباقات المكتوبة في التطبيق زي ما هي. */
-  function plansData() {
-    var p = store && store.plans;
-    return (p && p.length) ? p : SUBS;
-  }
 
   var mem = null;
   function readStore() {
@@ -2891,6 +2885,12 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
       '<div class="stats"><div class="stat wide"><div class="k">مشاوير النهاردة</div><div class="v">' + today.length + ' مشوار · ' + C.moneyShort(sum) + '</div></div></div>' +
       body + '</div>' + bnav('history') + menuSheet() + '</div>';
+  }
+
+  /* باقات الأبونية: بتتقرا من إعدادات السيرفر لو صاحب المشروع عدّلها،
+     وإلا بترجع للباقات المكتوبة في التطبيق زي ما هي. */
+  function plansData() {
+    return (store.plans && store.plans.length) ? store.plans : C.SUBS;
   }
 
   function subs() {
