@@ -2441,7 +2441,11 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         ? '<button class="mitem adminentry" data-act="menuAdmin"><span class="mi">⚙</span>' +
           '<span style="flex:1"><span class="mt">' + (S.menuAdmin ? 'رجّع قايمة الراكب' : 'إدارة المشروع') + '</span><br>' +
           '<span class="ms">' + (S.menuAdmin ? 'تقفل أدوات صاحب المشروع' : 'تكتكك والتسعيرة ولوحة التشغيل والأبونية') + '</span></span></button>'
-        : '') +
+        /* من غير جلسة مالك، المدخل بيفضل ظاهر وبيفتح شاشة الدخول.
+           إخفاؤه كان بيقفل الباب على صاحب المشروع نفسه على تليفونه. */
+        : '<button class="mitem adminentry" data-act="openAdmin"><span class="mi">⚙</span>' +
+          '<span style="flex:1"><span class="mt">إدارة المشروع</span><br>' +
+          '<span class="ms">دخول صاحب المشروع — مفتاح المالك أو اسم مستخدم وباسورد</span></span></button>') +
       '<button class="btn ghost sm mt12" data-act="closeMenu">اقفل</button></div></div>';
   }
 
