@@ -758,6 +758,7 @@ const server = http.createServer(async (req, res) => {
       if (phone.length < 9) return json(res, 400, { error: 'رقم الموبايل مش صح' });
       if (!zone || !planId) return json(res, 400, { error: 'اختار المنطقة والباقة' });
       const key = phone + '|' + zone;
+      if (!db.subs || typeof db.subs !== 'object') db.subs = {};
       const had = db.subs[key];
       db.subs[key] = {
         id: had ? had.id : nextId('sub'),
