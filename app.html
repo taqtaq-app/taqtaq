@@ -911,6 +911,9 @@ body{
   border:3px solid #F5B02E}
 .splash .art .w1{right:18px}.splash .art .w2{right:74px}
 .splash .go{width:100%;max-width:300px;margin-top:22px}
+.av{display:block;font-size:11.5px;font-weight:700;margin-top:3px}
+.av.on{color:#0E6B63}
+.av.off{color:#8a5a00}
 .splash .fine{color:#e8f4f1;font-size:12px;font-weight:600;line-height:1.7;margin-top:14px;max-width:300px}
 
 /* toast */
@@ -3661,12 +3664,30 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
   }
   var LSTAT = { pending: 'في الموقف', accepted: 'كابتن قبل', arrived: 'الكابتن وصل', started: 'ماشي', completed: 'وصلت', declined: 'اترفض', expired: 'انتهى' };
 
+  /* كام كابتن على الخط دلوقتي: بيتقرا من السيرفر، ومبيتسألش أكتر من مرة كل ربع دقيقة */
+  function availLoad() {
+    if (!API.on) return;
+    if (Date.now() - (S.availAt || 0) < 15000) return;
+    var ids = C.LINE.corridors.map(function (c) { return c.id; }).join(',');
+    apiGet('/api/availability?c=' + encodeURIComponent(ids))
+      .then(function (j) { S.availAt = Date.now(); S.avail = (j && j.corridors) || {}; render(); })
+      .catch(function () { });
+  }
+  function avLine(id) {
+    if (!S.availAt) return '';
+    var n = S.avail ? S.avail[id] : null;
+    if (typeof n !== 'number') return '';
+    if (!n) return '<span class="av off">مفيش كابتن على الخط دلوقتي</span>';
+    return '<span class="av on">' + (n === 1 ? 'كابتن واحد على الخط' : n + ' كباتن على الخط') + '</span>';
+  }
+
   function station() {
     var L = C.LINE;
+    if (Date.now() - (S.availAt || 0) > 15000) setTimeout(availLoad, 0);
     var cards = L.corridors.map(function (c) {
       var from = (c.fares && c.fares.length) ? c.fares[0] : null;
       return '<button class="corr" data-act="lnCorr" data-v="' + c.id + '">' +
-        '<span><span class="cn">' + c.name + '</span><span class="cs">' + c.sub + '</span></span>' +
+        '<span><span class="cn">' + c.name + '</span><span class="cs">' + c.sub + '</span>' + avLine(c.id) + '</span>' +
         '<span class="cm">' + (from != null ? '<i class="pr">من ' + C.moneyShort(from) + '</i>' : '') +
           '<i>' + c.stops.length + ' موقف</i><b>‹</b></span>' +
       '</button>';
@@ -3717,8 +3738,13 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var c = corrOf(S.line && S.line.corridor) || C.LINE.corridors[0];
     var stop = c.stops[(S.line && S.line.stop) || 0] || '';
     var pf = stopFare(c, (S.line && S.line.stop) || 0);
+    var avN = S.avail ? S.avail[c.id] : null;
+    if (Date.now() - (S.availAt || 0) > 15000) setTimeout(availLoad, 0);
     return '<div class="scr">' + topbar('تأكيد الطلب') +
       '<div style="flex:1;overflow-y:auto;padding:14px 14px 20px">' +
+      (typeof avN === 'number' && avN === 0
+        ? '<div class="note" style="font-weight:800;border-right:4px solid #F5B02E">مفيش كابتن على الخط ده دلوقتي. طلبك بيتسجل، وأول ما كابتن يفتح شاشة الكابتن على الخط ده هيشوفه على طول.</div>'
+        : '') +
       '<div class="ticket">' +
         '<div class="tk-row"><span class="tk-k">من</span><span class="tk-v">' + C.LINE.station + '<i>' + C.LINE.area + '</i></span></div>' +
         '<div class="tk-row"><span class="tk-k">إلى</span><span class="tk-v">' + stop + '<i>' + c.name + (c.road ? ' · ' + c.road : '') + '</i></span></div>' +

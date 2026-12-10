@@ -622,6 +622,15 @@ const server = http.createServer(async (req, res) => {
 
     /* عدد الكباتن المستنيين موافقة: رقم بس، من غير أي اسم أو رقم أو صورة.
        للقراية العامة (تنبيه بيقرا من غير هيدرز)، ومفيش أي كتابة عليه. */
+    /* كام كابتن شاشة الكابتن مفتوحة على كل خط دلوقتي: أرقام بس، قراية عامة،
+       عشان الراكب يعرف قبل ما يكتب اسمه ورقمه إذا فيه حد على الخط ولا لأ. */
+    if (p === '/api/availability' && req.method === 'GET') {
+      const ids = String(url.searchParams.get('c') || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 20);
+      const out = {};
+      for (const id of ids) out[id] = onlineCaptains(id);
+      return json(res, 200, { at: now(), corridors: out, any: onlineCaptains('') });
+    }
+
     if (p === '/api/keepwarm') {
       if (req.method === 'GET') {
         if (!adminOk(req, url)) return json(res, 401, { error: 'مش مصرح' });
