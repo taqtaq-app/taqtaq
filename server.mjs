@@ -765,6 +765,19 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true });
     }
 
+    /* حالة حساب الكابتن نفسه: الشاشة بتسأل عنها عشان أول ما تتم الموافقة
+       تفتح لوحدها. قبل كده التليفون كان قاري الحالة مرة واحدة وقت التسجيل
+       وبيفضل قاعد على «مستني موافقة» حتى بعد ما صاحب المشروع يوافق. */
+    if (p === '/api/captain/status' && req.method === 'GET') {
+      const t = String(url.searchParams.get('token') || req.headers['x-captain-token'] || '');
+      const cap = Object.values(db.captains).find((c) => c.token && c.token === t);
+      if (!cap) return json(res, 404, { error: 'مفيش حساب كابتن بالتوكن ده' });
+      return json(res, 200, {
+        status: cap.status || 'approved', name: cap.name, corridor: cap.corridor || '',
+        plate: cap.plate || '', docType: cap.docType || 'license',
+      });
+    }
+
     /* مشاوير الكابتن نفسه وبس: التوكن بتاعه هو اللي بيحدد مين هو */
     if (p === '/api/captain/rides' && req.method === 'GET') {
       const t = String(url.searchParams.get('token') || req.headers['x-captain-token'] || '');

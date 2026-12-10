@@ -4088,6 +4088,32 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var btn = bar.querySelector('button[data-act="capRegGo"]');
     if (btn) btn.disabled = miss.length > 0;
   }
+  /* الشاشة وهي مستنية الموافقة بتسأل السيرفر كل شوية، وأول ما تتم الموافقة
+     بتفتح شاشة الكابتن لوحدها. الحالة كانت بتتحفظ وقت التسجيل بس ومحدش
+     بيحدّثها، فالكابتن كان بيفضل شايف «مستني موافقة» للأبد. */
+  var capStatusTimer = null;
+  function capStatusStop() { if (capStatusTimer) { clearInterval(capStatusTimer); capStatusTimer = null; } }
+  function capStatusSync() {
+    if (!API.on || !S.capS.token) return;
+    apiGet('/api/captain/status?token=' + encodeURIComponent(S.capS.token)).then(function (j) {
+      var st = j.status || 'approved';
+      if (j.name) S.capS.name = j.name;
+      if (j.corridor) S.capS.corridor = j.corridor;
+      if (st === S.capS.status) return;
+      S.capS.status = st;
+      try { localStorage.setItem('tt_cap_status', st); } catch (e) { }
+      if (st === 'approved') {
+        capStatusStop();
+        captainLive();
+        showToast('حسابك اتفعّل — أهلاً بيك');
+      }
+      render();
+    }).catch(function () { /* مفيش نت: بنحاول تاني في اللفة اللي بعدها */ });
+  }
+  function capStatusEnsure(on) {
+    if (!on) { capStatusStop(); return; }
+    if (!capStatusTimer) capStatusTimer = setInterval(capStatusSync, 8000);
+  }
   function capStatus(r) {
     return { requested: 'في الموقف', accepted: 'قبلته', arrived: 'وصلت الموقف', started: 'ماشي', completed: 'خلص', cancelled: 'اتلغى', expired: 'انتهى' }[r.status] || r.status;
   }
@@ -4109,8 +4135,9 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         '<div class="muted">' + (capState === 'rejected'
           ? 'صاحب المشروع رفض التسجيل. كلمه لو فيه حاجة محتاجة توضيح.'
           : 'وصلتنا بياناتك وصور البطاقة و' + ((S2.docType || (function () { try { return localStorage.getItem('tt_cap_doctype') || ''; } catch (e) { return ''; } })()) === 'invoice' ? 'الفاتورة' : 'الرخصة') + '. أول ما صاحب المشروع يوافق، هتقدر تستقبل طلبات خطك.') + '</div>' +
-        (capState === 'rejected' ? '' : '<div class="note mt12">مش هتشوف طلبات ولا تقدر تقبل مشوار قبل الموافقة.</div>') +
-        '<button class="btn ghost sm mt12" data-act="station">ارجع للموقف</button>' +
+        (capState === 'rejected' ? '' : '<div class="note mt12">مش هتشوف طلبات ولا تقدر تقبل مشوار قبل الموافقة. الشاشة دي بتسأل السيرفر كل شوية، وأول ما يتم الموافقة هتفتح لوحدها.</div>') +
+        '<button class="btn ghost sm mt12" data-act="capStatusNow">حدّث الحالة دلوقتي</button>' +
+        '<button class="btn ghost sm mt8" data-act="station">ارجع للموقف</button>' +
         '</div></div>';
     }
     if (!API.on) {
@@ -4972,6 +4999,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
   }
   function render() {
     if (!root) return;
+    /* الكابتن اللي مستني موافقة: الشاشة بتسأل السيرفر طول ما هي مفتوحة */
+    if (S && S.capS) capStatusEnsure(S.screen === 'capLive' && !!S.capS.token && (S.capS.status || 'approved') !== 'approved');
     root.innerHTML = screenHtml() + ownCardHtml() + bannerHtml() + ovlHtml();
     /* التوست بيتحط جوه الشاشة نفسها، فكل شاشة بتوريه من غير ما كل شاشة تفتكر */
     var scrEl = root.querySelector('.scr');
@@ -5083,7 +5112,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (act === 'ownNext') { ownNext(); return; }
     if (act === 'ownBack') { go(S.own.ret || 'station'); return; }
     if (act === 'ownTrips') { go('ownTrips'); ownTripsLoad(); return; }
-    if (act === 'capMode') { go('capLive'); if (S.capS.token) captainLive(); return; }
+    if (act === 'capStatusNow') { capStatusSync(); showToast('بنشوف حالة حسابك'); return; }
+    if (act === 'capMode') { go('capLive'); if (S.capS.token) { captainLive(); capStatusSync(); } return; }
     /* الإشعارات: الطلب بيتطلب من دوسة الكابتن على الزرار، مش من فتح الشاشة */
     if (act === 'capPushOn') { capPushAsk(); return; }
     if (act === 'capPushGoneOk') { S.capS.pushGone = false; S.capS.pushRide = null; render(); return; }
