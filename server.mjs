@@ -763,7 +763,9 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
 
   try {
-    if (p === '/api/health') return json(res, 200, { ok: true, at: now(), store: pool ? 'postgres' : 'file', rides: Object.keys(db.rides).length, captains: Object.keys(db.captains).length });
+    /* build = الكوميت اللي شغال دلوقتي. Render بيحطه لوحده، وبنستخدمه عشان
+       نتأكد إن النسخة الجديدة بقت لايف فعلًا مش النسخة القديمة */
+    if (p === '/api/health') return json(res, 200, { ok: true, at: now(), store: pool ? 'postgres' : 'file', rides: Object.keys(db.rides).length, captains: Object.keys(db.captains).length, build: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7) || 'dev' });
 
     /* عدد الكباتن المستنيين موافقة: رقم بس، من غير أي اسم أو رقم أو صورة.
        للقراية العامة (تنبيه بيقرا من غير هيدرز)، ومفيش أي كتابة عليه. */
