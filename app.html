@@ -2402,19 +2402,24 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
 
   function menuSheet() {
     if (!S.menuOpen) return '';
-    var rows = [
-      ['ownCap', 'تكتكك', 'تكتكك ومفتاح «متاح للطلبات»', '🛺'],
-      ['captain', 'شاشة الكابتن', 'خريطة وموقع مباشر للكابتن', '◉'],
-      ['tariff', 'التسعيرة', 'كل رقم في الحساب تعدّله من هنا', '₤'],
-      ['ops', 'لوحة التشغيل', 'مشاوير النهاردة والعمولة', '▤'],
+    /* الراكب بيشوف اللي يخصه بس. أدوات صاحب المشروع (تكتكك والتسعيرة ولوحة
+       التشغيل والأبونية) متجمّعة ورا مدخل واحد اسمه «إدارة المشروع». */
+    var riderRows = [
       ['history', 'مشاويري', 'كل مشوار ركبته ودفعت كام', '≡'],
-      ['subs', 'الأبونية', 'جنوب إسكندرية وكفر الدوار', '★'],
       ['profile', 'ملفي', 'اسمك وتليفونك والأماكن المحفوظة', '👤'],
       ['wallet', 'المحفظة', 'اللي دفعته في مشاويرك', '₤'],
       ['notifs', 'الإشعارات', 'كل اللي وصلك وحالة الإذن', '🔔'],
       ['about', 'عن التطبيق', 'إيه ده وإيه اللي ناقصه', '؟'],
       ['privacy', 'سياسة الخصوصية', 'بياناتك بتروح فين ومين بيشوفها', '🔒']
     ];
+    var ownerRows = [
+      ['ownCap', 'تكتكك', 'تكتكك ومفتاح «متاح للطلبات»', '🛺'],
+      ['capMode', 'شاشة الكابتن', 'تسجيل الكابتن واستقبال الطلبات', '◉'],
+      ['tariff', 'التسعيرة', 'كل رقم في الحساب تعدّله من هنا', '₤'],
+      ['ops', 'لوحة التشغيل', 'مشاوير النهاردة والعمولة', '▤'],
+      ['subs', 'الأبونية', 'جنوب إسكندرية وكفر الدوار', '★']
+    ];
+    var rows = S.menuAdmin ? ownerRows.concat(riderRows) : riderRows;
     return '<div class="sheetmenu" data-act="closeMenuBg"><div class="inner">' +
       '<div class="grab"></div>' +
       '<div class="brandhead">' +
@@ -2427,6 +2432,9 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         return '<button class="mitem" data-act="' + r[0] + '"><span class="mi">' + r[3] + '</span>' +
           '<span style="flex:1"><span class="mt">' + r[1] + '</span><br><span class="ms">' + r[2] + '</span></span></button>';
       }).join('') +
+      '<button class="mitem adminentry" data-act="menuAdmin"><span class="mi">⚙</span>' +
+      '<span style="flex:1"><span class="mt">' + (S.menuAdmin ? 'رجّع قايمة الراكب' : 'إدارة المشروع') + '</span><br>' +
+      '<span class="ms">' + (S.menuAdmin ? 'تقفل أدوات صاحب المشروع' : 'تكتكك والتسعيرة ولوحة التشغيل والأبونية') + '</span></span></button>' +
       '<button class="btn ghost sm mt12" data-act="closeMenu">اقفل</button></div></div>';
   }
 
@@ -5195,6 +5203,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       return;
     }
     if (act === 'menu') { S.menuOpen = true; render(); return; }
+    if (act === 'menuAdmin') { S.menuAdmin = !S.menuAdmin; render(); return; }
     if (act === 'closeMenu' || act === 'closeMenuBg') {
       if (act === 'closeMenuBg' && e.target !== el) return;
       S.menuOpen = false; render(); return;
@@ -5427,7 +5436,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       searchState: 'idle', mapMsg: '', searchTimer: null, searchNote: '',
       banner: null, onlineSearch: null, onlineRoute: null, geo: '',
       cap: { km: 0, running: false, lat: null, lon: null, acc: null, wake: false, last: null, err: '', watchId: null },
-      menuOpen: false, toast: '', nd: { gov: 'alex', zone: 'downtown' },
+      menuOpen: false, menuAdmin: false, toast: '', nd: { gov: 'alex', zone: 'downtown' },
       capLog: { loading: false, loaded: false, rides: [], expired: [], corridor: '', err: '', win: 'today' },
       ovl: null, promo: '', promoInput: '', routeChoice: 'fast', detailRide: null, comment: '', shareText: '', reqId: null,
       line: { corridor: null, stop: null }, capCorr: null,
