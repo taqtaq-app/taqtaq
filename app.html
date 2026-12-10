@@ -2409,7 +2409,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       ['profile', 'ملفي', 'اسمك وتليفونك والأماكن المحفوظة', '👤'],
       ['wallet', 'المحفظة', 'اللي دفعته في مشاويرك', '₤'],
       ['notifs', 'الإشعارات', 'كل اللي وصلك وحالة الإذن', '🔔'],
-      ['about', 'عن التطبيق', 'إيه ده وإيه اللي ناقصه', '؟']
+      ['about', 'عن التطبيق', 'إيه ده وإيه اللي ناقصه', '؟'],
+      ['privacy', 'سياسة الخصوصية', 'بياناتك بتروح فين ومين بيشوفها', '🔒']
     ];
     return '<div class="sheetmenu" data-act="closeMenuBg"><div class="inner">' +
       '<div class="grab"></div>' +
@@ -3729,7 +3730,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<div class="line"><span class="l">الدفع</span><span>كاش للكابتن</span></div>' +
       '<div class="line"><span class="l">الانتظار</span><span>الكابتن بيوصل الموقف</span></div>' +
       '<div class="h2 mt12">اسمك وموبايلك</div>' +
-      '<div class="muted mb8">الكابتن بيشوفهم بعد ما يقبل المشوار، عشان يلاقيك في الموقف.</div>' +
+      '<div class="muted mb8">الكابتن بيشوفهم بعد ما يقبل المشوار، عشان يلاقيك في الموقف. مش بنبعتهم لحد تاني، والتفاصيل في <a href="/privacy" target="_blank" rel="noopener" style="color:#0E6B63;font-weight:800;text-decoration:underline">سياسة الخصوصية</a>.</div>' +
       '<div class="field"><span class="fl">اسمك</span><input class="in" data-field="pName" value="' + sgEsc((store.profile || {}).name || '') + '" placeholder="اسمك"></div>' +
       '<div class="field mt8"><span class="fl">موبايلك</span><input class="in" data-field="pPhone" inputmode="tel" value="' + sgEsc((store.profile || {}).phone || '') + '" placeholder="01xxxxxxxxx"></div>' +
       '<button class="btn mt12" data-act="lnAsk">أكّد الطلب</button>' +
@@ -5521,6 +5522,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     }
     if (act === 'home') { go('home'); return; }
     if (act === 'history') { go('history'); return; }
+    if (act === 'privacy') { window.open('/privacy', '_blank', 'noopener'); return; }
     if (act === 'capLogGo') { go('capLog'); return; }
     if (act === 'capWalletGo') { go('capWallet'); return; }
     if (act === 'capBack') { go('capLive'); return; }
