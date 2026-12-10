@@ -906,7 +906,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/captains' && req.method === 'POST') {
       const r = await createCaptain(await body(req));
       await flush();
-      return json(res, 201, { captain: { id: r.captain.id, name: r.captain.name, plate: r.captain.plate, zone: r.captain.zone, rating: r.captain.rating, status: r.captain.status || 'approved' }, token: r.token, created: r.created });
+      return json(res, 201, { captain: { id: r.captain.id, name: r.captain.name, docType: r.captain.docType, plate: r.captain.plate, zone: r.captain.zone, rating: r.captain.rating, status: r.captain.status || 'approved' }, token: r.token, created: r.created });
     }
 
     /* تكتك صاحب المشروع: بيتقرا ويتضاف من حسابه هو، ومربوط بيه بالظبط.

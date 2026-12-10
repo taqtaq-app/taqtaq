@@ -4021,7 +4021,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         '<div class="h1">' + (capState === 'rejected' ? 'التسجيل مرفوض' : 'حسابك مستني موافقة') + '</div>' +
         '<div class="muted">' + (capState === 'rejected'
           ? 'صاحب المشروع رفض التسجيل. كلمه لو فيه حاجة محتاجة توضيح.'
-          : 'وصلتنا بياناتك وصور البطاقة واللوحة. أول ما صاحب المشروع يوافق، هتقدر تستقبل طلبات خطك.') + '</div>' +
+          : 'وصلتنا بياناتك وصور البطاقة و' + ((S2.docType || (function () { try { return localStorage.getItem('tt_cap_doctype') || ''; } catch (e) { return ''; } })()) === 'invoice' ? 'الفاتورة' : 'الرخصة') + '. أول ما صاحب المشروع يوافق، هتقدر تستقبل طلبات خطك.') + '</div>' +
         (capState === 'rejected' ? '' : '<div class="note mt12">مش هتشوف طلبات ولا تقدر تقبل مشوار قبل الموافقة.</div>') +
         '<button class="btn ghost sm mt12" data-act="station">ارجع للموقف</button>' +
         '</div></div>';
@@ -4848,7 +4848,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       (g.canManageAdmins ? adminAddBlock(g) : '') +
       '<div class="h1">الكباتن المستنيين' + (capPend.length ? ' (' + capPend.length + ')' : '') + '</div>' +
       (capPend.length ? '<div class="note mt8" style="font-weight:800">' + capPend.length + (capPend.length === 1 ? ' كابتن مستني موافقتك' : ' كباتن مستنيين موافقتك') + '</div>' : '') +
-      '<div class="muted">شوف صور البطاقة واللوحة، وبعدين وافق أو ارفض. الكابتن مش بيقدر يستقبل طلبات قبل موافقتك.</div>' +
+      '<div class="muted">شوف صور البطاقة والورق (رخصة أو فاتورة)، وبعدين وافق أو ارفض. الكابتن مش بيقدر يستقبل طلبات قبل موافقتك.</div>' +
       (g.caps === undefined ? '<div class="muted mt12">حمّل البيانات عشان تشوف الكباتن.</div>'
         : (capPend.length ? capPend.map(capCard).join('') : '<div class="muted mt12">مفيش كباتن مستنيين موافقة.</div>')) +
       (capDone.length ? '<div class="h2 mt12">كباتن متوافق عليهم (' + capDone.length + ')</div>' + capDone.map(capCard).join('') : '') +
@@ -4990,7 +4990,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         .then(function (j) {
           S.capS.token = j.token; S.capS.name = j.captain.name; S.capS.corridor = rg.corridor; S.capS.err = '';
           S.capS.status = j.captain.status || 'approved';
-          try { localStorage.setItem('tt_cap_token', j.token); localStorage.setItem('tt_cap_name', j.captain.name); localStorage.setItem('tt_cap_corr', rg.corridor); localStorage.setItem('tt_cap_status', S.capS.status); } catch (e) { }
+          S.capS.docType = j.captain.docType || rg.docType;
+          try { localStorage.setItem('tt_cap_token', j.token); localStorage.setItem('tt_cap_name', j.captain.name); localStorage.setItem('tt_cap_corr', rg.corridor); localStorage.setItem('tt_cap_status', S.capS.status); localStorage.setItem('tt_cap_doctype', S.capS.docType || ''); } catch (e) { }
           captainLive();
           render();
         })
