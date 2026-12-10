@@ -1047,6 +1047,20 @@ body{
 .rq-t{font-weight:800;font-size:14px}
 .rq-cd{font-size:12px;font-weight:800;color:#b45309;background:#fef3c7;border-radius:10px;padding:2px 8px}
 .lrow.tap{cursor:pointer}
+/* كارت الطلب اللي بيوصل لصاحب المشروع على أي شاشة: مش بيقفل الشاشة ولا بياخدها */
+.owncard{position:fixed;top:58px;left:8px;right:8px;z-index:9998;background:#17211F;color:#fff;border-radius:16px;
+  padding:12px 12px 10px;box-shadow:0 12px 30px rgba(0,0,0,.30)}
+.owncard .oc-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.owncard .oc-t{font-weight:900;font-size:14px;color:#F5B02E}
+.owncard .oc-b{font-size:11.5px;font-weight:800;background:#2a312f;color:#e8eaee;border-radius:9px;padding:2px 8px}
+.owncard .oc-s{font-size:12.5px;line-height:1.6;color:#e8eaee;margin-top:4px}
+.owncard .oc-f{font-size:17px;font-weight:900;margin-top:4px}
+.owncard .oc-more{font-size:11.5px;color:#a8aeb8;margin-top:6px}
+.owncard .oc-a{margin-top:8px;font-size:12.5px;font-weight:800;color:#F5B02E}
+.owncard .icon-btn{background:#22262e;color:#fff;border:none;border-radius:9px;width:26px;height:26px;font-size:16px}
+.owncard .btn.ghost{background:#22262e;color:#fff;border-color:#333a38}
+.owncard.ask{background:#7a2e12}
+.owncard.ask .oc-t{color:#ffd9a8}
 
 
 /* ================= طق طق identity ================= */
@@ -2385,6 +2399,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
   function menuSheet() {
     if (!S.menuOpen) return '';
     var rows = [
+      ['ownCap', 'تكتكك', 'تكتكك ومفتاح «متاح للطلبات»', '🛺'],
       ['captain', 'شاشة الكابتن', 'خريطة وموقع مباشر للكابتن', '◉'],
       ['tariff', 'التسعيرة', 'كل رقم في الحساب تعدّله من هنا', '₤'],
       ['drivers', 'الكباتن', 'سجّل كابتن أو ضيفه بنفسك', '⌂'],
@@ -3706,6 +3721,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       .then(function (j) {
         API.on = !!(j && j.ok); API.checked = true;
         hydrateSettings();
+        ownLoad();
         restoreRiderRide();
         render();
         /* كابتن فتح الشاشة على طول (من الكود أو بعد تحديث الصفحة): لازم يتوصل
@@ -3754,7 +3770,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       }).catch(function () { clearRiderRide(); });
   }
 
-  var esR = null, esC = null;
+  var esR = null, esC = null, esO = null;
   function riderLive() {
     if (esR) { try { esR.close(); } catch (e) { } esR = null; }
     if (!API.on || !S.srv.rideId) return;
@@ -3803,6 +3819,250 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       capSeenSent[r.id] = 1;
       apiPost('/api/captain/ride-event', { token: S.capS.token, rideId: r.id, kind: 'seen' }).catch(function () { });
     });
+  }
+
+  /* ---------- تكتك صاحب المشروع ----------
+     مفيش حساب كابتن تاني على تليفونه: سجل التكتك مربوط بحساب المشرف، وجلسته هي
+     اللي بتشتغل مكان توكن الكابتن للسجل ده بالظبط. عشان كده «المشاوير» و«المحفظة»
+     بتفضل بتاعته هو كراكب، والاستقبال بيتفتح بمفتاح واحد: «متاح للطلبات». */
+  function ownLoad() {
+    if (!API.on || !adminTok()) { S.own.cap = null; return; }
+    S.own.loading = true;
+    apiGet('/api/owner/captain?adminToken=' + encodeURIComponent(adminTok()))
+      .then(function (j) { S.own.cap = j.captain || null; S.own.loading = false; S.own.err = ''; render(); })
+      .catch(function (e) { S.own.loading = false; S.own.err = (e && e.message) || ''; render(); });
+  }
+  function ownAdd() {
+    var f = S.own.form || {};
+    if (!String(f.plate || '').trim()) { S.own.err = 'اكتب رقم التكتك'; render(); return; }
+    if (S.own.loading) return;
+    S.own.loading = true; S.own.err = '';
+    render();
+    var pr = store.profile || {};
+    apiPost('/api/owner/captain', {
+      adminToken: adminTok(), plate: f.plate, corridor: f.corridor || 'kafr',
+      name: pr.name || '', phone: pr.phone || ''
+    }).then(function (j) {
+      S.own.cap = j.captain; S.own.loading = false;
+      showToast('اتضاف تكتكك — متاح للطلبات لما تفتحه');
+    }).catch(function (e) { S.own.loading = false; S.own.err = e.message; render(); });
+  }
+  function ownStop() { if (esO) { try { esO.close(); } catch (e) { } esO = null; } }
+  function ownStream() {
+    ownStop();
+    if (!API.on || !S.own.avail || !S.own.cap || !adminTok()) return;
+    esO = new EventSource(API.base + '/api/stream?role=captain&adminToken=' + encodeURIComponent(adminTok()) +
+      '&corridor=' + encodeURIComponent(S.own.cap.corridor || ''));
+    esO.addEventListener('snapshot', function (e) {
+      var d = JSON.parse(e.data);
+      S.own.incoming = d.open || [];
+      S.own.mine = d.mine || null;
+      ownMarkSeen();
+      render();
+    });
+    esO.addEventListener('ride.created', function (e) {
+      var r = JSON.parse(e.data);
+      S.own.incoming = [r].concat((S.own.incoming || []).filter(function (x) { return x.id !== r.id; }));
+      ownMarkSeen();
+      render();
+    });
+    esO.addEventListener('ride.updated', function (e) {
+      var r = JSON.parse(e.data);
+      S.own.incoming = (S.own.incoming || []).filter(function (x) { return x.id !== r.id || r.status === 'requested'; })
+        .map(function (x) { return x.id === r.id ? r : x; });
+      if (S.own.mine && S.own.mine.id === r.id) {
+        S.own.mine = r;
+        if (['completed', 'cancelled', 'expired'].indexOf(r.status) >= 0) S.own.mine = null;
+      } else if (!S.own.mine && S.own.cap && ['accepted', 'arrived', 'started'].indexOf(r.status) >= 0 &&
+        r.captain && r.captain.id === S.own.cap.id) {
+        S.own.mine = r;
+      }
+      render();
+    });
+  }
+  var ownSeenSent = {};
+  function ownMarkSeen() {
+    if (!adminTok()) return;
+    (S.own.incoming || []).forEach(function (r) {
+      if (!r || !r.id || ownSeenSent[r.id]) return;
+      ownSeenSent[r.id] = 1;
+      apiPost('/api/captain/ride-event', { adminToken: adminTok(), rideId: r.id, kind: 'seen' }).catch(function () { });
+    });
+  }
+  function ownDrop(id) {
+    S.own.incoming = (S.own.incoming || []).filter(function (x) { return x.id !== id; });
+  }
+  function ownCountIgnore() {
+    S.own.ignored = (S.own.ignored || 0) + 1;
+    if (S.own.ignored >= 2 && !S.own.askedOff) { S.own.askedOff = true; S.own.askOff = true; }
+  }
+  function ownAccept(id) {
+    if (!id) return;
+    apiPost('/api/rides/' + id + '/accept', { adminToken: adminTok() })
+      .then(function (j) {
+        S.own.mine = j.ride;
+        ownDrop(id);
+        S.own.ret = (S.screen && S.screen !== 'ownTrip') ? S.screen : 'station';
+        go('ownTrip');
+      })
+      .catch(function (e) { showToast(e.message || 'مش عارف أقبل'); ownDrop(id); render(); });
+  }
+  function ownUnable(id) {
+    apiPost('/api/captain/ride-event', { adminToken: adminTok(), rideId: id, kind: 'unable', note: '' }).catch(function () { });
+    ownDrop(id);
+    ownCountIgnore();
+    showToast('تمام، اتسجل إنك مش قادر');
+  }
+  function ownNextStatus(st) {
+    return st === 'accepted' ? 'arrived' : st === 'arrived' ? 'started' : st === 'started' ? 'completed' : null;
+  }
+  function ownNext() {
+    var m = S.own.mine;
+    if (!m) return;
+    var nx = ownNextStatus(m.status);
+    if (!nx) return;
+    apiPost('/api/rides/' + m.id + '/status', { adminToken: adminTok(), status: nx })
+      .then(function (j) {
+        var r = j.ride;
+        if (r.status === 'completed') {
+          S.own.mine = null;
+          S.own.trips = null;
+          showToast(r.fareMode === 'agree' ? 'خلص المشوار — الأجرة بالاتفاق' : ('خلص المشوار — ' + C.moneyShort(r.fare || 0) + ' كاش في إيدك'));
+          go(S.own.ret || 'station');
+          return;
+        }
+        S.own.mine = r;
+        render();
+      })
+      .catch(function (e) { showToast(e.message || 'مش عارف أحدّث المشوار'); });
+  }
+  function ownCardHtml() {
+    if (!S.own.avail || !adminTok()) return '';
+    if (S.own.askOff) {
+      return '<div class="owncard ask"><div class="oc-top"><span class="oc-t">سيبت طلبين ورا بعض</span></div>' +
+        '<div class="oc-s">تقفل الاستقبال لحد ما ترجع تسوق؟</div>' +
+        '<div class="row2 mt8"><button class="btn sm" data-act="ownAvailOff">اقفل الاستقبال</button>' +
+        '<button class="btn ghost sm" data-act="ownAskOffNo">سيبها شغالة</button></div></div>';
+    }
+    if (S.own.mine && S.screen !== 'ownTrip') {
+      return '<div class="owncard trip"><div class="oc-top"><span class="oc-t">مشوار شغال</span>' +
+        '<span class="oc-b">' + capStatus(S.own.mine) + '</span></div>' +
+        '<div class="oc-s">' + sgEsc(S.own.mine.riderName || 'راكب') + ' · ' + sgEsc(S.own.mine.to || '') + '</div>' +
+        '<div class="oc-a" data-act="ownTripGo">ارجع للمشوار ›</div></div>';
+    }
+    if (S.screen === 'ownTrip') return '';
+    var list = (S.own.incoming || []).filter(function (r) { return r.status === 'requested'; });
+    if (!list.length) return '';
+    var r = list[0];
+    return '<div class="owncard"><div class="oc-top"><span class="oc-t">طلب جديد على خطك</span>' +
+      '<button class="icon-btn" data-act="ownDismiss" data-v="' + sgEsc(r.id) + '">×</button></div>' +
+      '<div class="oc-s">' + sgEsc(r.riderName || 'راكب') + ' · من ' + sgEsc(r.from || '') + ' إلى ' + sgEsc(r.to || '') + '</div>' +
+      '<div class="oc-f">' + (r.fareMode === 'agree' ? 'الأجرة بالاتفاق' : (r.fare == null ? '—' : C.moneyShort(r.fare))) + '</div>' +
+      '<div class="row2 mt8"><button class="btn accent sm" data-act="ownAccept" data-v="' + sgEsc(r.id) + '">اقبل</button>' +
+      '<button class="btn ghost sm" data-act="ownUnable" data-v="' + sgEsc(r.id) + '">مش قادر</button></div>' +
+      (list.length > 1 ? '<div class="oc-more">و' + (list.length - 1) + ' طلب كمان على خطك</div>' : '') + '</div>';
+  }
+  function ownCapScreen() {
+    var o = S.own;
+    var head = topbar('تكتكك') + '<div class="body" style="flex:1;overflow-y:auto;padding:16px">';
+    if (!adminTok()) {
+      return '<div class="scr">' + head +
+        '<div class="h1">تكتكك</div><div class="muted">الشاشة دي لصاحب المشروع. ادخل من لوحة المراجعة الأول.</div>' +
+        '<button class="btn ghost sm mt12" data-act="station">رجوع</button></div></div>';
+    }
+    if (o.loading && !o.cap) {
+      return '<div class="scr">' + head + '<div class="muted">بيحمّل…</div></div></div>';
+    }
+    if (!o.cap) {
+      var chips = C.LINE.corridors.map(function (c) {
+        return '<button class="chip ' + ((o.form.corridor || 'kafr') === c.id ? 'on' : '') + '" data-act="ownCorr" data-v="' + c.id + '">' + c.name + '</button>';
+      }).join('');
+      return '<div class="scr">' + head +
+        '<div class="h1">ضيف تكتكك</div>' +
+        '<div class="muted">التكتك بيبقى سجل كابتن عادي في التطبيق، مربوط بحسابك إنت، ومش محتاج حساب تاني ولا تسجيل خروج ودخول.</div>' +
+        '<div class="field mt12"><span class="fl">رقم التكتك</span>' +
+        '<input class="in" dir="rtl" style="width:58%;text-align:right" data-field="own:plate" value="' + sgEsc(o.form.plate || '') + '" placeholder="س ق ط 1234"></div>' +
+        '<div class="h2 mt12">خطك</div><div class="corrchips">' + chips + '</div>' +
+        (o.err ? '<div class="note" style="color:#b3261e">' + sgEsc(o.err) + '</div>' : '') +
+        '<button class="btn mt12" data-act="ownAdd">' + (o.loading ? 'بيضيف…' : 'أضف تكتكك') + '</button>' +
+        '<div class="muted mt8">بيتوافق عليه على طول لأنك إنت اللي بتراجع، وبيتسجل إنه بتاعك.</div>' +
+        '</div></div>';
+    }
+    var cap = o.cap;
+    return '<div class="scr">' + head +
+      '<div class="h1">' + sgEsc(cap.plate) + '</div>' +
+      '<div class="muted">' + (corrName(cap.corridor) || 'كل الخطوط') + ' · «تكتك بتاعك» في قايمة الكباتن · مربوط بحسابك</div>' +
+      '<div class="note mt12" style="display:flex;align-items:center;justify-content:space-between;gap:10px">' +
+      '<span><b style="font-size:15px">متاح للطلبات</b><br><small class="muted">' +
+      (o.avail ? 'الطلبات اللي على خطك بتوصلك هنا على أي شاشة' : 'مقفول — مش هيوصلك طلبات') + '</small></span>' +
+      '<label class="sw"><input type="checkbox" data-act="ownAvail"' + (o.avail ? ' checked' : '') + '><span></span></label></div>' +
+      (o.mine ? '<div class="reqcard ok mt12"><div class="rq-top"><span class="rq-t">مشوار شغال</span><span class="badge">' + capStatus(o.mine) + '</span></div>' +
+        '<div class="s">' + sgEsc(o.mine.riderName || 'راكب') + ' · ' + sgEsc(o.mine.to || '') + '</div>' +
+        '<button class="btn accent sm mt8" data-act="ownTripGo">افتح المشوار</button></div>' : '') +
+      '<button class="btn ghost sm mt12" data-act="ownTrips">مشاوير التكتك والكاش</button>' +
+      '<div class="muted mt8">لما تقفل التطبيق، الاستقبال بيقف لوحده. ولما تسيبه مرتين ورا بعض، بنسألك مرة واحدة تقفله ولا لأ.</div>' +
+      (o.err ? '<div class="note" style="color:#b3261e">' + sgEsc(o.err) + '</div>' : '') +
+      '</div></div>';
+  }
+  function ownTripScreen() {
+    var m = S.own.mine;
+    var head = topbar('مشوارك') + '<div class="body" style="flex:1;overflow-y:auto;padding:16px">';
+    if (!m) {
+      return '<div class="scr">' + head + '<div class="h1">مفيش مشوار شغال</div>' +
+        '<div class="muted">لما تقبل طلب من الكارت، المشوار بيفتح هنا.</div>' +
+        '<button class="btn ghost sm mt12" data-act="ownBack">رجوع</button></div></div>';
+    }
+    var nx = ownNextStatus(m.status);
+    var label = m.status === 'accepted' ? 'وصلت الموقف' : m.status === 'arrived' ? 'بدأت المشوار' : m.status === 'started' ? 'خلصت المشوار' : '';
+    return '<div class="scr">' + head +
+      '<div class="h1">' + capStatus(m) + '</div>' +
+      '<div class="note mt8">' +
+      '<div class="line"><span class="l">الراكب</span><span>' + sgEsc(m.riderName || 'راكب') + '</span></div>' +
+      '<div class="line"><span class="l">من</span><span>' + sgEsc(m.from || '') + '</span></div>' +
+      '<div class="line"><span class="l">إلى</span><span>' + sgEsc(m.to || '') + '</span></div>' +
+      '<div class="line"><span class="l">الأجرة</span><span>' + (m.fareMode === 'agree' ? 'بالاتفاق' : (m.fare == null ? '—' : C.moneyShort(m.fare) + ' كاش')) + '</span></div>' +
+      (m.riderPhone ? '<a class="btn ghost sm mt8" href="tel:' + sgEsc(m.riderPhone) + '">اتصل بالراكب ' + sgEsc(m.riderPhone) + '</a>' : '') +
+      '</div>' +
+      (nx ? '<button class="btn accent mt12" data-act="ownNext">' + label + '</button>' : '') +
+      '<button class="btn ghost sm mt8" data-act="ownBack">سيبها وارجع</button>' +
+      '<div class="muted mt8">لو سبت الشاشة، المشوار بيفضل شغال وهتلاقي شريط فوق يقولك ارجع له.</div>' +
+      '</div></div>';
+  }
+  function ownTripsLoad() {
+    if (!adminTok()) return;
+    S.own.tripsLoading = true; S.own.tripsErr = '';
+    render();
+    apiGet('/api/captain/rides?adminToken=' + encodeURIComponent(adminTok()))
+      .then(function (j) { S.own.trips = j; S.own.tripsLoading = false; render(); })
+      .catch(function (e) { S.own.tripsLoading = false; S.own.tripsErr = (e && e.message) || ''; render(); });
+  }
+  function ownTripsScreen() {
+    var t = S.own.trips || null;
+    var head = topbar('مشاوير التكتك') + '<div class="body" style="flex:1;overflow-y:auto;padding:16px">';
+    if (!S.own.cap) {
+      return '<div class="scr">' + head + '<div class="h1">ضيف تكتكك الأول</div>' +
+        '<button class="btn ghost sm mt12" data-act="ownCap">تكتكك</button></div></div>';
+    }
+    if (!t) {
+      if (!S.own.tripsLoading) setTimeout(ownTripsLoad, 0);
+      return '<div class="scr">' + head + '<div class="muted">بيحمّل…</div></div></div>';
+    }
+    var s = t.summary || {};
+    var today = s.today || {}, week = s.week || {}, month = s.month || {};
+    var rows = (t.rides || []).slice(0, 20).map(function (r) {
+      return '<div class="reqcard"><div class="rq-top"><span class="rq-t">' + sgEsc(r.to || '') + '</span>' +
+        '<span class="badge">' + capStatus(r) + '</span></div>' +
+        '<div class="s">' + sgEsc(r.from || '') + ' · ' + (r.fareMode === 'agree' ? 'بالاتفاق' : (r.fare == null ? '—' : C.moneyShort(r.fare))) + ' · ' + clockLabel(r.createdAt) + '</div></div>';
+    }).join('') || '<div class="empty">مفيش مشاوير لسه.</div>';
+    return '<div class="scr">' + head +
+      '<div class="stats"><div class="stat wide"><div class="k">كاش النهاردة</div><div class="v">' + C.moneyShort(today.cash || 0) + '</div></div>' +
+      '<div class="stat"><div class="k">مشاوير خلصت</div><div class="v">' + (today.done || 0) + '</div></div>' +
+      '<div class="stat"><div class="k">الشهر</div><div class="v">' + C.moneyShort(month.cash || 0) + '</div></div></div>' +
+      '<div class="muted">كاش قبضته إيدك — التطبيق مش بيمسك فلوس.</div>' +
+      '<div class="h2 mt12">آخر المشاوير</div>' + rows +
+      (S.own.tripsErr ? '<div class="note" style="color:#b3261e">' + sgEsc(S.own.tripsErr) + '</div>' : '') +
+      '<button class="btn ghost sm mt12" data-act="ownCap">رجوع لتكتكك</button>' +
+      '</div></div>';
   }
 
   var CONSENT_TEXT = 'عشان نراجع طلبك محتاجين صورتين: بطاقتك، وصورة لوحة التكتك. الصورتين بيشوفهم صاحب المشروع بس، عشان يتأكد إنك كابتن حقيقي قبل ما نفعّل حسابك. بيتخزنوا على سيرفر التطبيق، ومش بيظهروا لأي راكب، ومش بننشرهم ولا بنبيعهم لأي حد. لو طلبك اترفض أو حسابك اتقفل، الصور بتتشال. وتقدر تطلب مسح صورك في أي وقت، وبنمسحها. الراكب بيشوف اسمك ورقم لوحة تكتك، وبعد ما تقبل المشوار بيشوف رقم موبايلك عشان يتصل بيك، وإنت كمان بتشوف اسمه ورقمه عشان تلاقيه في الموقف.';
@@ -3906,6 +4166,9 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       case 'lineConfirm': return lineConfirm();
       case 'lineWait': return lineWait();
       case 'capLive': return capLiveScreen();
+      case 'ownCap': return ownCapScreen();
+      case 'ownTrip': return ownTripScreen();
+      case 'ownTrips': return ownTripsScreen();
       case 'home': return home();
       case 'options': return options();
       case 'estimate': return estimateScreen();
@@ -4648,7 +4911,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
 
   function render() {
     if (!root) return;
-    root.innerHTML = screenHtml() + bannerHtml() + ovlHtml();
+    root.innerHTML = screenHtml() + ownCardHtml() + bannerHtml() + ovlHtml();
     afterRender();
   }
 
@@ -4733,6 +4996,19 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (act === 'adminCapNo') { adminCapDecide(v, 'reject'); return; }
     if (act === 'adminApprove') { adminDecide(v, 'approve'); return; }
     if (act === 'adminReject') { adminDecide(v, 'reject'); return; }
+    if (act === 'ownCap') { go('ownCap'); ownLoad(); return; }
+    if (act === 'ownCorr') { S.own.form.corridor = v || 'kafr'; render(); return; }
+    if (act === 'ownAdd') { ownAdd(); return; }
+    if (act === 'ownAvail') { S.own.avail = !S.own.avail; ownStream(); if (!S.own.avail) { S.own.incoming = []; S.own.askOff = false; } render(); return; }
+    if (act === 'ownAvailOff') { S.own.avail = false; S.own.askOff = false; S.own.incoming = []; ownStop(); showToast('الاستقبال اتقفل'); return; }
+    if (act === 'ownAskOffNo') { S.own.askOff = false; render(); return; }
+    if (act === 'ownAccept') { ownAccept(v); return; }
+    if (act === 'ownUnable') { ownUnable(v); return; }
+    if (act === 'ownDismiss') { ownDrop(v); ownCountIgnore(); render(); return; }
+    if (act === 'ownTripGo') { go('ownTrip'); return; }
+    if (act === 'ownNext') { ownNext(); return; }
+    if (act === 'ownBack') { go(S.own.ret || 'station'); return; }
+    if (act === 'ownTrips') { go('ownTrips'); ownTripsLoad(); return; }
     if (act === 'capMode') { go('capLive'); if (S.capS.token) captainLive(); return; }
     if (act === 'capRegCorr') { S.capS.reg.corridor = v; render(); return; }
     if (act === 'capConsent') { S.capS.reg.consent = !S.capS.reg.consent; render(); return; }
@@ -5257,6 +5533,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var f = el.getAttribute('data-field');
     if (!f) return;
     if (f.indexOf('cap:') === 0) { S.capS.reg[f.slice(4)] = el.value; return; }
+    if (f.indexOf('own:') === 0) { S.own.form[f.slice(4)] = el.value; return; }
     if (f.indexOf('sg:') === 0) { sgState()[f.slice(3)] = el.value; return; }
 
     if (f === 'pName') {
@@ -5401,7 +5678,13 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         rides: [], mine: null, err: '',
         reg: { name: '', phone: '', plate: '', corridor: 'kafr' }
       },
-      reg: { name: '', phone: '', plate: '', gov: 'alex', zone: 'downtown', step: 'form', error: '' }
+      reg: { name: '', phone: '', plate: '', gov: 'alex', zone: 'downtown', step: 'form', error: '' },
+      /* تكتك صاحب المشروع: بيشتغل من حسابه هو من غير حساب كابتن تاني على التليفون */
+      own: {
+        cap: null, loading: false, err: '', avail: false, incoming: [], mine: null,
+        ignored: 0, askOff: false, ret: 'station', form: { plate: '', corridor: 'kafr' },
+        trips: null, tripsErr: '', tripsLoading: false
+      }
     };
     root.classList.add('tt-app');
     root.setAttribute('dir', 'rtl');
