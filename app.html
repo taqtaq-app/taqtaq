@@ -946,6 +946,10 @@ body{
 .fbtot .k{font-size:11px;color:#6b7280;font-weight:700}
 .fbtot .v{font-size:20px;font-weight:900;white-space:nowrap}
 .footbar .btn{flex:1}
+/* شريط التسجيل الثابت تحت: بيقعد جوّه الشاشة مش فوق المحتوى، فالآخر مبيتغطاش */
+.capbar{flex:0 0 auto;background:#fff;border-top:1px solid #EBE0CE;padding:10px 14px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -8px 18px rgba(23,33,31,.07)}
+.capbar .cmiss{font-size:12.5px;font-weight:700;line-height:1.65;color:#7a5a12;background:#FFF7E6;border:1px solid #F0DFB8;border-radius:10px;padding:7px 10px;margin-bottom:8px;text-align:right}
+.capbar .cmiss.cerr{color:#8c1d1d;background:#FDEEEE;border-color:#F3C2C2}
 
 .okmark{width:64px;height:64px;border-radius:50%;background:#E7F1EF;color:#0E6B63;font-size:32px;font-weight:900;
   display:grid;place-items:center;margin:0 auto 10px}
@@ -4042,6 +4046,48 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var inv = docType === 'invoice';
     return 'عشان نراجع طلبك محتاجين صورتين: بطاقتك، وصورة ' + (inv ? 'فاتورة التكتك (ورق حر)' : 'رخصة التكتك') + '. الصورتين بيشوفهم صاحب المشروع بس، عشان يتأكد إنك كابتن حقيقي قبل ما نفعّل حسابك. بيتخزنوا على سيرفر التطبيق، ومش بيظهروا لأي راكب، ومش بننشرهم ولا بنبيعهم لأي حد. لو طلبك اترفض أو حسابك اتقفل، الصور بتتشال. وتقدر تطلب مسح صورك في أي وقت، وبنمسحها. الراكب بيشوف اسمك' + (inv ? '، وبعد ما تقبل المشوار بيشوف رقم موبايلك' : ' ورقم لوحة تكتك، وبعد ما تقبل المشوار بيشوف رقم موبايلك') + ' عشان يتصل بيك، وإنت كمان بتشوف اسمه ورقمه عشان تلاقيه في الموقف.';
   };
+  /* اللي لسه ناقص في تسجيل الكابتن — نفس الكلام اللي البار والزرار بيستخدموه،
+     عشان الزرار ميبقاش مقفول على حاجة والسيرفر يقبل، أو العكس */
+  function capRegMissing() {
+    var rg = S.capS.reg, m = [];
+    if (!rg.docType) m.push('نوع الورق (رخصة أو فاتورة)');
+    if (!rg.name) m.push('اسمك');
+    if (!rg.phone) m.push('موبايلك');
+    if (rg.docType === 'license' && !rg.plate) m.push('رقم التكتك اللي على الرخصة');
+    if (rg.docType === 'invoice' && (!rg.motor || !rg.chassis)) m.push('رقم الموتور ورقم الشاسيه');
+    if (!rg.corridor) m.push('الخط اللي بتشتغل عليه');
+    if (!rg.idPhoto) m.push('صورة البطاقة');
+    if (rg.docType === 'license' && !rg.platePhoto) m.push('صورة الرخصة');
+    if (rg.docType === 'invoice' && !rg.invoicePhoto) m.push('صورة الفاتورة');
+    if (!rg.consent) m.push('الموافقة على الكلام اللي فوق');
+    return m;
+  }
+  function capRegMsg() {
+    if (S.capS.err) return { text: S.capS.err, err: true };
+    var m = capRegMissing();
+    return { text: m.length ? 'ناقص: ' + m.join(' · ') : '', err: false };
+  }
+  function capRegBar() {
+    var g = capRegMsg(), miss = capRegMissing();
+    return '<div class="capbar" id="capbar">' +
+      '<div class="cmiss' + (g.err ? ' cerr' : '') + '"' + (g.text ? '' : ' style="display:none"') + '>' + sgEsc(g.text) + '</div>' +
+      '<button class="btn" data-act="capRegGo"' + (miss.length ? ' disabled' : '') + '>سجّل وافتح الشاشة</button>' +
+      '</div>';
+  }
+  /* الكتابة في الخانات مبتعملش رندر كامل (عشان المؤشر ميقفش)، فالبار بيتحدّث لوحده */
+  function capRegBarSync() {
+    var bar = root.querySelector('#capbar');
+    if (!bar) return;
+    var g = capRegMsg(), miss = capRegMissing();
+    var msg = bar.querySelector('.cmiss');
+    if (msg) {
+      msg.textContent = g.text;
+      msg.className = 'cmiss' + (g.err ? ' cerr' : '');
+      msg.style.display = g.text ? '' : 'none';
+    }
+    var btn = bar.querySelector('button[data-act="capRegGo"]');
+    if (btn) btn.disabled = miss.length > 0;
+  }
   function capStatus(r) {
     return { requested: 'في الموقف', accepted: 'قبلته', arrived: 'وصلت الموقف', started: 'ماشي', completed: 'خلص', cancelled: 'اتلغى', expired: 'انتهى' }[r.status] || r.status;
   }
@@ -4114,10 +4160,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         '<div class="note" style="text-align:right;line-height:1.8">' + CONSENT_TEXT(S2.reg.docType) + '</div>' +
         '<button class="chip ' + (S2.reg.consent ? 'on' : '') + ' mt8" data-act="capConsent" data-v="1">' + (S2.reg.consent ? '✓ موافق على الكلام اللي فوق' : 'موافق على الكلام اللي فوق') + '</button>' +
         '<a class="muted mt8" style="display:block;font-size:13px" href="/privacy" target="_blank" rel="noopener">اقرأ سياسة الخصوصية كاملة</a>' +
-        (S2.err ? '<div class="stnfoot" style="color:#8c1d1d">' + S2.err + '</div>' : '') +
-        '<button class="btn mt12" data-act="capRegGo">سجّل وافتح الشاشة</button>' +
         '<button class="btn ghost sm mt8" data-act="station">أنا راكب</button>' +
-        '</div></div>';
+        '</div>' + capRegBar() + '</div>';
     }
     var mine = S2.mine;
     var list = (S2.rides || []).filter(function (r) { return r.status === 'requested'; });
@@ -5048,15 +5092,9 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (act === 'capConsent') { S.capS.reg.consent = !S.capS.reg.consent; render(); return; }
     if (act === 'capRegGo') {
       var rg = S.capS.reg;
-      if (!rg.docType) { S.capS.err = 'اختار نوع الورق الأول: رخصة أو فاتورة'; render(); return; }
-      if (!rg.name || !rg.phone) { S.capS.err = 'كمّل الاسم والموبايل'; render(); return; }
-      if (rg.docType === 'license' && !rg.plate) { S.capS.err = 'اكتب رقم التكتك اللي على الرخصة'; render(); return; }
-      if (rg.docType === 'invoice' && (!rg.motor || !rg.chassis)) { S.capS.err = 'اكتب رقم الموتور ورقم الشاسيه اللي على الفاتورة'; render(); return; }
-      if (!rg.consent) { S.capS.err = 'لازم توافق على الكلام المكتوب عن صورك الأول'; render(); return; }
-      if (!rg.idPhoto || (rg.docType === 'license' ? !rg.platePhoto : !rg.invoicePhoto)) {
-        S.capS.err = rg.docType === 'license' ? 'لازم صورة البطاقة وصورة الرخصة' : 'لازم صورة البطاقة وصورة الفاتورة';
-        render(); return;
-      }
+      var miss = capRegMissing();
+      if (miss.length) { S.capS.err = 'ناقص: ' + miss.join(' · '); render(); return; }
+      S.capS.err = '';
       apiPost('/api/captains', { name: rg.name, phone: rg.phone, docType: rg.docType, plate: rg.plate, motor: rg.motor, chassis: rg.chassis, zone: C.LINE.area, corridor: rg.corridor, idPhoto: rg.idPhoto, platePhoto: rg.platePhoto, invoicePhoto: rg.invoicePhoto })
         .then(function (j) {
           S.capS.token = j.token; S.capS.name = j.captain.name; S.capS.corridor = rg.corridor; S.capS.err = '';
@@ -5470,7 +5508,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     }
     var f = el.getAttribute('data-field');
     if (!f) return;
-    if (f.indexOf('cap:') === 0) { S.capS.reg[f.slice(4)] = el.value; return; }
+    if (f.indexOf('cap:') === 0) { S.capS.reg[f.slice(4)] = el.value; S.capS.err = ''; capRegBarSync(); return; }
     if (f.indexOf('own:') === 0) { S.own.form[f.slice(4)] = el.value; return; }
     if (f.indexOf('sg:') === 0) { sgState()[f.slice(3)] = el.value; return; }
 
@@ -5631,7 +5669,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         name: (function () { try { return localStorage.getItem('tt_cap_name') || ''; } catch (e) { return ''; } })(),
         corridor: (function () { try { return localStorage.getItem('tt_cap_corr') || ''; } catch (e) { return ''; } })(),
         rides: [], mine: null, err: '',
-        reg: { docType: '', name: '', phone: '', plate: '', motor: '', chassis: '', corridor: 'kafr' }
+        reg: { docType: '', name: '', phone: '', plate: '', motor: '', chassis: '', corridor: '' }
       },
       reg: { name: '', phone: '', plate: '', gov: 'alex', zone: 'downtown', step: 'form', error: '' },
       /* تكتك صاحب المشروع: بيشتغل من حسابه هو من غير حساب كابتن تاني على التليفون */
