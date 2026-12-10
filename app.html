@@ -1048,7 +1048,8 @@ body{
 .rq-cd{font-size:12px;font-weight:800;color:#b45309;background:#fef3c7;border-radius:10px;padding:2px 8px}
 .lrow.tap{cursor:pointer}
 /* كارت الطلب اللي بيوصل لصاحب المشروع على أي شاشة: مش بيقفل الشاشة ولا بياخدها */
-.owncard{position:fixed;top:58px;left:8px;right:8px;z-index:9998;background:#17211F;color:#fff;border-radius:16px;
+.owncard{position:fixed;top:58px;left:50%;transform:translateX(-50%);width:calc(100% - 16px);max-width:414px;
+  z-index:9998;background:#17211F;color:#fff;border-radius:16px;
   padding:12px 12px 10px;box-shadow:0 12px 30px rgba(0,0,0,.30)}
 .owncard .oc-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .owncard .oc-t{font-weight:900;font-size:14px;color:#F5B02E}
