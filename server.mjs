@@ -1032,7 +1032,7 @@ const server = http.createServer(async (req, res) => {
 
     /* مفتاح الإشعارات العام: المتصفح محتاجه عشان يعمل اشتراك */
     if (p === '/api/push/key' && req.method === 'GET') {
-      try { return json(res, 200, { key: ensureVapid().publicKey }); }
+      try { const k = ensureVapid().publicKey; await flush(); return json(res, 200, { key: k }); }
       catch (e) { return json(res, 500, { error: 'الإشعارات مش متاحة دلوقتي' }); }
     }
     /* الكابتن بيسجّل اشتراك جهازه (أو بيشيله) بتوكنه هو */
