@@ -602,7 +602,9 @@ function cleanTariff(v) {
   return out;
 }
 function tariffState() {
-  return { tariffs: db.settings.tariffs || {}, updatedAt: db.settings.tariffsUpdatedAt || null, updatedBy: db.settings.tariffsUpdatedBy || '' };
+  return { tariffs: db.settings.tariffs || {}, updatedAt: db.settings.tariffsUpdatedAt || null, updatedBy: db.settings.tariffsUpdatedBy || '',
+    plans: Array.isArray(db.settings.plans) ? db.settings.plans : null,
+    plansUpdatedAt: db.settings.plansUpdatedAt || null, plansUpdatedBy: db.settings.plansUpdatedBy || '' };
 }
 
 /* ---------------- routes ---------------- */
@@ -745,6 +747,29 @@ const server = http.createServer(async (req, res) => {
       db.settings.tariffs[gov] = vals;
       db.settings.tariffsUpdatedAt = now();
       db.settings.tariffsUpdatedBy = me.name;
+      await flush();
+      return json(res, 200, { ok: true, ...tariffState() });
+    }
+
+    /* باقات الأبونية: زي التسعيرة بالظبط — قراية للكل، وتعديل لصاحب المشروع أو مدير النظام */
+    if (p === '/api/settings/plans' && req.method === 'PUT') {
+      const b = await body(req);
+      const me = sysFrom(req, url, b);
+      if (!me) return json(res, 401, { error: 'الباقات بيعدّلها صاحب المشروع أو مدير النظام' });
+      if (!Array.isArray(b.plans)) return json(res, 400, { error: 'الباقات مش مظبوطة' });
+      const clean = b.plans.slice(0, 4).map((bl) => ({
+        zone: String(bl.zone || '').slice(0, 40), gov: String(bl.gov || '').slice(0, 10),
+        name: String(bl.name || '').slice(0, 60), note: String(bl.note || '').slice(0, 200),
+        plans: (Array.isArray(bl.plans) ? bl.plans : []).slice(0, 6).map((x) => ({
+          id: String(x.id || '').slice(0, 20), name: String(x.name || '').slice(0, 60),
+          price: Math.max(0, Number(x.price) || 0), trips: Math.max(0, Number(x.trips) || 0),
+          best: !!x.best,
+          perks: (Array.isArray(x.perks) ? x.perks : []).slice(0, 6).map((y) => String(y || '').slice(0, 120)),
+        })),
+      }));
+      db.settings.plans = clean;
+      db.settings.plansUpdatedAt = now();
+      db.settings.plansUpdatedBy = me.name;
       await flush();
       return json(res, 200, { ok: true, ...tariffState() });
     }

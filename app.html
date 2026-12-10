@@ -1394,6 +1394,13 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
+  /* باقات الأبونية: بتتقرا من إعدادات السيرفر لو صاحب المشروع عدّلها،
+     وإلا بترجع للباقات المكتوبة في التطبيق زي ما هي. */
+  function plansData() {
+    var p = store && store.plans;
+    return (p && p.length) ? p : SUBS;
+  }
+
   var mem = null;
   function readStore() {
     var raw = null;
@@ -2416,6 +2423,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       ['ownCap', 'تكتكك', 'تكتكك ومفتاح «متاح للطلبات»', '🛺'],
       ['capMode', 'شاشة الكابتن', 'تسجيل الكابتن واستقبال الطلبات', '◉'],
       ['tariff', 'التسعيرة', 'كل رقم في الحساب تعدّله من هنا', '🧾'],
+      ['plans', 'باقات الأبونية', 'أسعار الاشتراك الشهري', '★'],
       ['ops', 'لوحة التشغيل', 'مشاوير النهاردة والعمولة', '▤'],
       ['subs', 'الأبونية', 'جنوب إسكندرية وكفر الدوار', '★']
     ];
@@ -2887,7 +2895,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
 
   function subs() {
     var mineZones = S.subsMine || {};
-    var cards = C.SUBS.map(function (block) {
+    var cards = plansData().map(function (block) {
       var active = mineZones[block.zone] ? { planId: mineZones[block.zone] } : null;
       return '<div class="h2">' + block.name + '</div><div class="muted mb8">' + block.note + '</div>' +
         block.plans.map(function (p) {
@@ -2909,6 +2917,40 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<input class="in" dir="ltr" inputmode="tel" data-field="subPhone" value="' + (S.subPhone || '') + '" placeholder="01xxxxxxxxx"></div>' +
       '<div class="mt12">' + cards + '</div>' +
       '<div class="note">طلب الاشتراك بيتسجل على السيرفر باسم رقمك، والدفع لسه مش مربوط بأي بوابة. مفيش فلوس بتتحصل من التطبيق.</div>' +
+      '</div>' + bnav('subs') + menuSheet() + '</div>';
+  }
+
+  /* شاشة باقات الأبونية لصاحب المشروع: نفس شكل التسعيرة، بتتقرا للكل
+     وبتتعدّل من جلسة صاحب المشروع أو مدير النظام بس. */
+  function plansScreen() {
+    var can = !!S.tariffCanEdit;
+    var data = plansData();
+    var blocks = data.map(function (block, bi) {
+      return '<div class="h2">' + block.name + '</div>' +
+        block.plans.map(function (p, pi) {
+          var path = bi + '.' + pi;
+          function f(label, field, val, type) {
+            return '<div class="field"><span class="fl">' + label + '</span>' +
+              '<input class="in" dir="rtl" data-plan="' + path + '" data-plan-field="' + field + '"' +
+              (type ? ' type="number" inputmode="numeric"' : '') +
+              (can ? '' : ' disabled') + ' value="' + String(val == null ? '' : val).replace(/"/g, '&quot;') + '"></div>';
+          }
+          return '<div class="plan" style="margin-bottom:10px">' +
+            f('اسم الباقة', 'name', p.name) +
+            f('السعر (ج.م)', 'price', p.price, true) +
+            f('عدد المشاوير', 'trips', p.trips, true) +
+            f('سطر الخصم', 'discount', p.discount || (p.perks && p.perks[2]) || '') +
+            f('سطر الأولوية', 'priority', p.priority || (p.perks && p.perks[3]) || '') +
+            '</div>';
+        }).join('');
+    }).join('');
+    return '<div class="scr">' + topbar('باقات الأبونية') +
+      '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
+      '<div class="muted">الأسعار دي هي اللي بتظهر في شاشة الأبونية للراكب. اللي بيعدّلها صاحب المشروع أو مدير النظام.</div>' +
+      (S.plansMeta && S.plansMeta.at ? '<div class="tiny mt8">آخر تعديل: ' + (S.plansMeta.by || '') + '</div>' : '') +
+      '<div class="mt12">' + blocks + '</div>' +
+      (can ? '<button class="btn accent mt12" data-act="savePlans">احفظ الباقات</button>' : '<div class="note">الشاشة دي للقراية بس.</div>') +
+      '<div class="note mt12">الدفع لسه مش متوصل بأي بوابة. الاشتراك بيتسجل كطلب، وصاحب المشروع بيتصل ويأكّده.</div>' +
       '</div>' + bnav('subs') + menuSheet() + '</div>';
   }
 
@@ -4067,6 +4109,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       case 'suggest': return suggestScreen();
       case 'admin': return adminScreen();
       case 'tariff': return tariffScreen();
+      case 'plans': return plansScreen();
       case 'ops': return ops();
       case 'about': return about();
       case 'captain': return captain();
@@ -4544,6 +4587,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       S.tariffMeta = { fromServer: !!(t.alex || t.beh), at: j.updatedAt || '', by: j.updatedBy || '' };
       var got = false;
       ['alex', 'beh'].forEach(function (g) { if (t[g]) { store.tariffs[g] = t[g]; got = true; } });
+      if (j && Array.isArray(j.plans) && j.plans.length) { store.plans = j.plans; got = true; }
       if (got) save();
       S.tariffLoaded = true;
       if (S.screen === 'tariff') render();
@@ -5224,6 +5268,18 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (act === 'capLogReload') { S.capLog.loaded = false; S.capLog.err = ''; capLogLoad(); return; }
     if (act === 'subs') { go('subs'); return; }
     if (act === 'tariff') { S.tariffGov = S.gov; go('tariff'); return; }
+    if (act === 'plans') { go('plans'); return; }
+    if (act === 'savePlans') {
+      if (!S.tariffCanEdit || !adminTok()) { showToast('الباقات بيعدّلها صاحب المشروع أو مدير النظام'); return; }
+      apiPut('/api/settings/plans', { token: adminTok(), plans: plansData() })
+        .then(function (j) {
+          if (j && Array.isArray(j.plans)) store.plans = j.plans;
+          S.plansMeta = { at: j.plansUpdatedAt || '', by: j.plansUpdatedBy || '' };
+          save(); showToast('الباقات اتحفظت على السيرفر'); render();
+        })
+        .catch(function (e) { showToast('مقدرتش أحفظ: ' + e.message); });
+      return;
+    }
     if (act === 'ops') { go('ops'); return; }
     if (act === 'about') { go('about'); return; }
     if (act === 'tgov') { S.tariffGov = v; render(); return; }
@@ -5356,6 +5412,23 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (f === 'ndName' || f === 'ndPlate' || f === 'ndPhone' || f === 'ndZone') {
       S.nd = S.nd || {};
       S.nd[{ ndName: 'name', ndPlate: 'plate', ndPhone: 'phone', ndZone: 'zone' }[f]] = el.value;
+      return;
+    }
+    var planPath = el.getAttribute('data-plan');
+    if (planPath) {
+      var pp = String(planPath).split('.');
+      if (!store.plans || !store.plans.length) store.plans = clone(plansData());
+      var pl = store.plans[Number(pp[0])].plans[Number(pp[1])];
+      var fld = el.getAttribute('data-plan-field');
+      if (fld === 'price' || fld === 'trips') pl[fld] = Math.max(0, parseFloat(el.value) || 0);
+      else pl[fld] = el.value;
+      /* سطور الباقة بتتبني من الحقول عشان الشاشة تفضل زي ما هي */
+      if (pl.perks && pl.perks.length) {
+        pl.perks[0] = pl.trips + ' مشوار في الشهر';
+        if (pl.discount) pl.perks[2] = pl.discount; else if (pl.perks[2]) pl.perks[2] = pl.discount || pl.perks[2];
+        if (pl.priority) { if (pl.perks.length > 3) pl.perks[3] = pl.priority; else pl.perks.push(pl.priority); }
+      }
+      save();
       return;
     }
     var gov = el.getAttribute('data-gov');
