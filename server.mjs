@@ -346,6 +346,30 @@ function sysFrom(req, url, b) {
 }
 function adminOk(req, url, b) { return !!adminFrom(req, url, b); }
 
+/* ---------- تكتك صاحب المشروع ----------
+   صاحب المشروع عنده تكتك. بدل ما يعمل حساب كابتن تاني على نفس التليفون
+   (وده كان بيقلب سجل مشاويره ومحفظته على الكابتن)، سجل التكتك بيبقى مربوط
+   بحساب المشرف، وجلسة المشرف بتشتغل مكان توكن الكابتن للسجل ده بالظبط.
+   مفيش توسيع: الجلسة مش بتشتغل على أي كابتن تاني، وتوكن الكابتن زي ما هو. */
+function linkedCaptain(me) {
+  if (!me) return null;
+  return Object.values(db.captains).find((c) => c.ownerAdminId && c.ownerAdminId === me.id) || null;
+}
+/* جلسة المشرف بتيجي في adminToken عشان ماتتلخبطش مع توكن الكابتن */
+function adminFromBody(req, url, b) {
+  const t = String((b && b.adminToken) || (url && url.searchParams.get('adminToken')) || '');
+  if (!t) return null;
+  return adminFrom(req, url, { token: t });
+}
+function captainFor(req, url, b) {
+  const t = String((b && b.token) || (url && url.searchParams.get('token')) || req.headers['x-captain-token'] || '');
+  if (t) {
+    const c = Object.values(db.captains).find((x) => x.token && x.token === t);
+    if (c) return c;
+  }
+  return linkedCaptain(adminFromBody(req, url, b));
+}
+
 function makeAdmin(user, name, password, role) {
   const u = String(user || '').trim().toLowerCase();
   const nm = String(name || '').trim();
@@ -647,7 +671,7 @@ const server = http.createServer(async (req, res) => {
     /* مشاوير الكابتن نفسه وبس: التوكن بتاعه هو اللي بيحدد مين هو */
     if (p === '/api/captain/rides' && req.method === 'GET') {
       const t = String(url.searchParams.get('token') || req.headers['x-captain-token'] || '');
-      const cap = Object.values(db.captains).find((c) => c.token && c.token === t);
+      const cap = captainFor(req, url, { token: t });
       if (!cap) return json(res, 403, { error: 'كابتن مش معروف' });
       const mine = Object.values(db.rides)
         .filter((r) => r.captainId === cap.id)
@@ -677,7 +701,7 @@ const server = http.createServer(async (req, res) => {
     /* الكابتن بيقول للسيرفر: شفت الطلب، أو مش قادر أرد */
     if (p === '/api/captain/ride-event' && req.method === 'POST') {
       const b = await body(req);
-      const cap = Object.values(db.captains).find((c) => c.token && c.token === String(b.token || ''));
+      const cap = captainFor(req, url, b);
       if (!cap) return json(res, 403, { error: 'كابتن مش معروف' });
       const ride = db.rides[String(b.rideId || '')];
       if (!ride) return json(res, 404, { error: 'مفيش مشوار بالرقم ده' });
@@ -810,12 +834,60 @@ const server = http.createServer(async (req, res) => {
       return json(res, 201, { captain: { id: r.captain.id, name: r.captain.name, plate: r.captain.plate, zone: r.captain.zone, rating: r.captain.rating, status: r.captain.status || 'approved' }, token: r.token, created: r.created });
     }
 
+    /* تكتك صاحب المشروع: بيتقرا ويتضاف من حسابه هو، ومربوط بيه بالظبط.
+       بيتوافق عليه على طول لأنه هو اللي بيراجع، وبيتسجل مين اللي عمله. */
+    if (p === '/api/owner/captain' && req.method === 'GET') {
+      const me = adminFromBody(req, url, null);
+      if (!me) return json(res, 401, { error: 'مش مصرح' });
+      const c = linkedCaptain(me);
+      if (!c) return json(res, 200, { captain: null });
+      return json(res, 200, {
+        captain: { id: c.id, name: c.name, plate: c.plate, corridor: c.corridor || '', zone: c.zone || '', status: c.status || 'approved', createdAt: c.createdAt },
+      });
+    }
+    if (p === '/api/owner/captain' && req.method === 'POST') {
+      const b = await body(req);
+      const me = adminFromBody(req, url, b);
+      if (!me) return json(res, 401, { error: 'مش مصرح' });
+      const plate = String(b.plate || '').trim();
+      const corridor = String(b.corridor || '').trim();
+      const name = String(b.name || me.name || '').trim().slice(0, 60);
+      if (!plate) return json(res, 400, { error: 'اكتب رقم التكتك' });
+      let c = linkedCaptain(me);
+      /* نفس اللوحة موجودة كسجل كابتن مش مربوط: نربطه بدل ما نعمل نسخة تانية */
+      if (!c) c = Object.values(db.captains).find((x) => !x.ownerAdminId && x.plate === plate) || null;
+      if (c) {
+        c.ownerAdminId = me.id;
+        if (name) c.name = name;
+        c.plate = plate;
+        c.corridor = corridor;
+        if (b.zone) c.zone = String(b.zone);
+        if (b.phone) c.phone = normPhone(b.phone);
+        c.status = 'approved';
+        c.decidedBy = me.name;
+        c.decidedVia = me.via;
+        c.decidedAt = now();
+      } else {
+        const id = nextId('cap');
+        c = {
+          id, name: name || 'صاحب المشروع', phone: normPhone(b.phone) || '', plate,
+          zone: String(b.zone || ''), corridor, rating: 4.9, token: token(), online: true,
+          status: 'approved', ownerAdminId: me.id,
+          decidedBy: me.name, decidedVia: me.via, decidedAt: now(), createdAt: now(),
+        };
+        db.captains[id] = c;
+      }
+      save();
+      await flush();
+      return json(res, 201, { captain: { id: c.id, name: c.name, plate: c.plate, corridor: c.corridor || '', status: c.status } });
+    }
+
     if (p === '/api/captains' && req.method === 'GET') {
       const all = Object.values(db.captains);
       if (adminOk(req, url)) {
         const list = all.map((c) => ({
           id: c.id, name: c.name, phone: c.phone, plate: c.plate, zone: c.zone, corridor: c.corridor || '',
-          rating: c.rating, status: c.status || 'approved', hasId: !!(c.hasIdPhoto || c.idPhoto), hasPlate: !!(c.hasPlatePhoto || c.platePhoto), createdAt: c.createdAt,
+          rating: c.rating, status: c.status || 'approved', hasId: !!(c.hasIdPhoto || c.idPhoto), hasPlate: !!(c.hasPlatePhoto || c.platePhoto), createdAt: c.createdAt, self: !!c.ownerAdminId,
         })).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
         return json(res, 200, { captains: list });
       }
@@ -869,7 +941,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       const b = req.method === 'POST' ? await body(req) : {};
-      const captain = Object.values(db.captains).find((c) => c.token === b.token);
+      const captain = captainFor(req, url, b);
 
       if (action === 'accept') {
         if (!captain) return json(res, 403, { error: 'كابتن مش معروف' });
@@ -943,7 +1015,7 @@ const server = http.createServer(async (req, res) => {
       const rideId = url.searchParams.get('ride');
       const t = url.searchParams.get('token');
       if (role === 'captain') {
-        const cap = Object.values(db.captains).find((c) => c.token === t);
+        const cap = captainFor(req, url, { token: t });
         if (!cap) return json(res, 403, { error: 'كابتن مش معروف' });
       } else if (rideId && db.rides[rideId] && t !== db.rides[rideId].riderToken) {
         return json(res, 403, { error: 'مش مصرح' });
@@ -955,7 +1027,7 @@ const server = http.createServer(async (req, res) => {
         'x-accel-buffering': 'no',
       });
       res.write('retry: 2000\n\n');
-      const capMe = role === 'captain' ? Object.values(db.captains).find((x) => x.token === t) : null;
+      const capMe = role === 'captain' ? captainFor(req, url, { token: t }) : null;
       const c = {
         res, role, rideId,
         corridor: role === 'captain' ? (url.searchParams.get('corridor') || (capMe && capMe.corridor) || '') : '',
