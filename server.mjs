@@ -847,15 +847,16 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === '/api/owner/captain' && req.method === 'POST') {
       const b = await body(req);
-      const me = adminFromBody(req, url, b);
-      if (!me) return json(res, 401, { error: 'مش مصرح' });
+      /* الربط بيدي موافقة تلقائية، فاللي يعمله صاحب المشروع أو مدير النظام بس */
+      const me = sysFrom(req, url, { token: String((b && b.adminToken) || url.searchParams.get('adminToken') || '') });
+      if (!me) return json(res, 401, { error: 'ربط تكتك بحسابك لصاحب المشروع أو مدير النظام' });
       const plate = String(b.plate || '').trim();
       const corridor = String(b.corridor || '').trim();
       const name = String(b.name || me.name || '').trim().slice(0, 60);
       if (!plate) return json(res, 400, { error: 'اكتب رقم التكتك' });
       let c = linkedCaptain(me);
-      /* نفس اللوحة موجودة كسجل كابتن مش مربوط: نربطه بدل ما نعمل نسخة تانية */
-      if (!c) c = Object.values(db.captains).find((x) => !x.ownerAdminId && x.plate === plate) || null;
+      /* نفس اللوحة موجودة كسجل كابتن: نربطه بدل ما نعمل نسخة تانية لنفس التكتك */
+      if (!c) c = Object.values(db.captains).find((x) => x.plate === plate) || null;
       if (c) {
         c.ownerAdminId = me.id;
         if (name) c.name = name;
