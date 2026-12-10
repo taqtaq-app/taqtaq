@@ -1032,13 +1032,16 @@ const PUBLIC_URL = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || 
 let keepWarmMinutes = Number(process.env.KEEPWARM_MINUTES == null ? 10 : process.env.KEEPWARM_MINUTES);
 let keepWarmTimer = null;
 let keepWarmLast = null;
+/* بنصحّي السيرفر بس، مش قاعدة البيانات. Neon المجاني بينيم الحساب بعد ٥ دقايق
+   سكون وله حصة ساعات محدودة في الشهر؛ بينج على القاعدة كل ١٠ دقايق بيستهلك الحصة
+   ومش بيضمن إنها صاحية (٥ دقايق سكون < ١٠ دقايق بينج). المستند كله في ذاكرة
+   العملية، فالقراءة مش بتلمس القاعدة أصلاً — القاعدة بتصحى مع أول كتابة. */
 function keepWarmTick() {
   const at = new Date().toISOString();
   fetch(PUBLIC_URL + '/api/health')
     .then((r) => r.text())
-    .then(() => { keepWarmLast = { at, ok: true }; })
-    .catch(() => { keepWarmLast = { at, ok: false }; });
-  if (pool) pool.query('select 1').catch(() => { });
+    .then(() => { keepWarmLast = { at, ok: true, db: 'untouched' }; })
+    .catch(() => { keepWarmLast = { at, ok: false, db: 'untouched' }; });
 }
 function scheduleKeepWarm(minutes) {
   if (keepWarmTimer) { clearInterval(keepWarmTimer); keepWarmTimer = null; }
