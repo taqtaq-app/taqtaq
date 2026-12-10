@@ -5698,6 +5698,9 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         token: (function () { try { return localStorage.getItem('tt_cap_token') || null; } catch (e) { return null; } })(),
         name: (function () { try { return localStorage.getItem('tt_cap_name') || ''; } catch (e) { return ''; } })(),
         corridor: (function () { try { return localStorage.getItem('tt_cap_corr') || ''; } catch (e) { return ''; } })(),
+        /* الحالة بتتقرا من الجهاز عند الفتح، والسيرفر بيسأل عنها بعد كده
+           عشان لو صاحب المشروع وافق والتليفون مقفول، الشاشة تعرف لوحدها */
+        status: (function () { try { return localStorage.getItem('tt_cap_status') || ''; } catch (e) { return ''; } })(),
         rides: [], mine: null, err: '',
         reg: { docType: '', name: '', phone: '', plate: '', motor: '', chassis: '', corridor: '' }
       },
