@@ -1432,7 +1432,9 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         });
       }
       if (typeof saved.commission === 'number') s.commission = saved.commission;
-      if (Array.isArray(saved.drivers)) s.drivers = saved.drivers;
+      /* الكباتن التجريبيين اللي كانوا متحفظين على أجهزة المستخدمين بيتشالوا،
+         عشان مفيش كابتن وهمي يفضل ظاهر في التطبيق. */
+      if (Array.isArray(saved.drivers)) s.drivers = saved.drivers.filter(function (d) { return ['d1', 'd2', 'd3'].indexOf(d && d.id) < 0; });
       if (Array.isArray(saved.rides)) s.rides = saved.rides;
       if (Array.isArray(saved.subs)) s.subs = saved.subs;
       if (saved.saved && typeof saved.saved === 'object') s.saved = saved.saved;
