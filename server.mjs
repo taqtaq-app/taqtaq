@@ -92,8 +92,12 @@ function save() {
 /* Wait for every queued write before the response goes out, so a ride the rider
    was told about is already in the database when the process dies (Render spins
    the free instance down, and every deploy replaces it). */
+/* flush() بيكتب اللي في الذاكرة دلوقتي وينتظر لحد ما يوصل للداتابيز.
+   قبل كده كان بيستنى آخر كتابة اتعملت بس، فأي مسار بيعدّل ويستدعي flush من غير
+   ما يستدعي save كان التعديل بيضيع (حسابات المشرفين، الجلسات، التسعيرة، الأبونيات،
+   أحداث الكابتن). دلوقتي flush = save + انتظار، فأي مسار بيستدعيه بيحفظ فعلاً. */
 async function flush() {
-  try { await writeChain; } catch {}
+  try { await save(); } catch (e) { console.error('flush failed:', e.message); }
 }
 function nextId(prefix) {
   db.seq = (db.seq || 0) + 1;
