@@ -3715,11 +3715,48 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (r.status === 'completed' || r.status === 'cancelled' || r.status === 'expired') clearRiderRide();
     render();
   }
+  function pushB64ToU8(base64) {
+    var pad = '='.repeat((4 - base64.length % 4) % 4);
+    var s2 = (base64 + pad).replace(/-/g, '+').replace(/_/g, '/');
+    var raw = atob(s2), out = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+  function capPushAsk() {
+    if (S.capS.pushBusy) return;
+    S.capS.pushAsked = true;   /* مش هنسأله تاني في نفس الجلسة مهما كانت الإجابة */
+    if (!('Notification' in window) || !navigator.serviceWorker) { S.capS.pushErr = 'المتصفح ده مش بيدعم الإشعارات'; render(); return; }
+    S.capS.pushBusy = true; S.capS.pushErr = ''; render();
+    Notification.requestPermission().then(function (perm) {
+      if (perm !== 'granted') { S.capS.pushBusy = false; render(); return; }
+      return navigator.serviceWorker.ready.then(function (reg) {
+        return apiGet('/api/push/key').then(function (j) {
+          return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushB64ToU8(j.key) });
+        }).then(function (sub) {
+          return apiPost('/api/captain/push', { token: S.capS.token, subscription: sub.toJSON() });
+        }).then(function () { S.capS.pushOn = true; S.capS.pushBusy = false; render(); });
+      });
+    }).catch(function (e) {
+      S.capS.pushBusy = false;
+      S.capS.pushErr = 'مش قادر أشغّل الإشعارات دلوقتي';
+      render();
+    });
+  }
+  /* لو جاي من إشعار والطلب بقى خلص، بنقولها صريح بدل شاشة فاضية */
+  function capPushGoneCheck() {
+    if (!S.capS.pushRide) return;
+    var open = S.capS.rides || [];
+    var mine = S.capS.mine;
+    var still = open.some(function (x) { return x.id === S.capS.pushRide; }) || (mine && mine.id === S.capS.pushRide);
+    if (!still && S.capS.pushGone !== true) { S.capS.pushGone = true; render(); }
+  }
+
   function captainLive() {
     if (esC) { try { esC.close(); } catch (e) { } esC = null; }
     if (!API.on || !S.capS.token) return;
     esC = new EventSource(API.base + '/api/stream?role=captain&token=' + encodeURIComponent(S.capS.token) + '&corridor=' + encodeURIComponent(S.capS.corridor || ''));
     esC.addEventListener('snapshot', function (e) { var d = JSON.parse(e.data); S.capS.rides = d.open || []; if ('mine' in d) S.capS.mine = d.mine || null; if (d.me) S.capS.id = d.me; capMarkSeen(); render(); });
+    esC.addEventListener('snapshot', function () { capPushGoneCheck(); });
     esC.addEventListener('ride.created', function (e) {
       var r = JSON.parse(e.data);
       S.capS.rides = [r].concat((S.capS.rides || []).filter(function (x) { return x.id !== r.id; }));
@@ -4101,6 +4138,16 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<div class="corrchips mt8">' + [['', 'كل الخطوط']].concat(C.LINE.corridors.map(function (c) { return [c.id, c.name]; })).map(function (x) {
         return '<button class="chip ' + (String(S2.corridor || '') === x[0] ? 'on' : '') + '" data-act="capLiveCorr" data-v="' + x[0] + '">' + x[1] + '</button>';
       }).join('') + '</div>' +
+      (S2.pushGone ? '<div class="note mt12"><b>الطلب ده خلص.</b> الإشعار اللي جالك كان لطلب اتاخد أو انتهت مدته (٣ دقايق). أول ما طلب جديد ييجي على خطك هيوصلك إشعار تاني.' +
+        '<button class="btn ghost sm mt8" data-act="capPushGoneOk">تمام</button></div>' : '') +
+      (function () {
+        var perm = (typeof Notification === 'undefined') ? 'unsupported' : Notification.permission;
+        if (S2.pushOn) return '<div class="note mt12">الإشعارات شغالة — الطلب هيوصلك على الموبايل حتى لو الشاشة مقفولة.</div>';
+        if (S2.pushErr) return '<div class="note mt12" style="color:#b3261e">' + sgEsc(S2.pushErr) + '</div>';
+        if (perm === 'denied' || S2.pushAsked) return '<div class="tiny mt12">الإشعارات مقفولة. تقدر تفتحها من إعدادات المتصفح لو حبيت.</div>';
+        if (perm === 'granted') return '<button class="btn ghost sm mt12" data-act="capPushOn">' + (S2.pushBusy ? 'بيشغّل…' : 'شغّل الإشعارات') + '</button>';
+        return '<button class="btn ghost sm mt12" data-act="capPushOn">' + (S2.pushBusy ? 'بيشغّل…' : 'شغّل الإشعارات') + '</button>';
+      })() +
       '<div class="row2 mt12"><button class="btn ghost sm" data-act="capLogGo">سجل مشاويري</button>' +
       '<button class="btn ghost sm" data-act="capWalletGo">كاشي</button></div>' +
       '<div class="h2">مشواري</div>' + (mineCard || '<div class="empty">مفيش مشوار مفتوح.</div>') +
@@ -4972,6 +5019,9 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (act === 'ownBack') { go(S.own.ret || 'station'); return; }
     if (act === 'ownTrips') { go('ownTrips'); ownTripsLoad(); return; }
     if (act === 'capMode') { go('capLive'); if (S.capS.token) captainLive(); return; }
+    /* الإشعارات: الطلب بيتطلب من دوسة الكابتن على الزرار، مش من فتح الشاشة */
+    if (act === 'capPushOn') { capPushAsk(); return; }
+    if (act === 'capPushGoneOk') { S.capS.pushGone = false; S.capS.pushRide = null; render(); return; }
     if (act === 'capDoc') { S.capS.reg.docType = v; S.capS.err = ''; render(); return; }
     if (act === 'capRegCorr') { S.capS.reg.corridor = v; render(); return; }
     if (act === 'capConsent') { S.capS.reg.consent = !S.capS.reg.consent; render(); return; }
@@ -5578,6 +5628,10 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     render();
     (function(){ var b=document.getElementById('boot'); if(b&&b.parentNode) b.parentNode.removeChild(b); })();
     apiProbe();
+    /* الـ service worker بيتسجل على طول، بس إذن الإشعارات مش بيتطلب غير لما الكابتن يدوس بنفسه */
+    try { if (navigator.serviceWorker && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(function () { }); } catch (e) { }
+    var pushRide = (location.search.match(/[?&]ride=([^&]+)/) || [])[1];
+    if (pushRide) S.capS.pushRide = decodeURIComponent(pushRide);
     if (/[?&]captain=1/.test(location.search) || /^#captain/.test(location.hash)) {
       S.screen = 'capLive'; render();
       if (S.capS.token) captainLive();

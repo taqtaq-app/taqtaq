@@ -18,7 +18,7 @@ Fill this form exactly as below. It must agree with /privacy and with the in-app
 
 ### 3. Photos → Photos
 - Collected: YES · Shared: NO · Required (captains only, at signup)
-- What: the captain's ID card photo and the tuktuk plate photo
+- What: the captain's ID card photo, plus the licence photo or the invoice photo (the captain picks which document he has)
 - Purpose: App functionality + Account management (verify the captain is a real driver before his account is switched on)
 - Note: never shown to riders.
 
@@ -28,7 +28,12 @@ Fill this form exactly as below. It must agree with /privacy and with the in-app
 - Shared with: the free OpenStreetMap map and routing services (map tiles, geocoding, route calculation). Coordinates are sent to them to draw the map and compute the route; they are not stored by us beyond the trip.
 - Processed ephemerally: NO (the pickup and destination points are kept with the trip record)
 
-### 5. App activity → Other actions (trips)
+### 5. Personal info → Other info
+- Collected: YES · Shared: NO · Required (only for captains who sign up with an invoice)
+- What: the tuktuk motor number and chassis number
+- Purpose: Account management (proving the tuk-tuk is his)
+
+### 6. App activity → Other actions (trips)
 - Collected: YES · Shared: NO · Required
 - What: the stops, the fare, the trip status and its times
 - Purpose: App functionality (the trip record and the history)

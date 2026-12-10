@@ -10,6 +10,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import webpush from 'web-push';
 
 const PORT = Number(process.env.PORT || 8100);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -583,7 +584,78 @@ function createRide(input) {
   save();
   deliverToConnected(ride);
   broadcast('ride.created', publicRide(ride), (c) => sameCorridor(c, ride.corridor));
+  pushRideToCaptains(ride);   /* نفس الحدث على موبايل الكابتن وهو مقفول — مش بيغيّر التوزيع */
   return ride;
+}
+
+/* ---------- إشعارات الويب (Web Push) ----------
+   مفتاح VAPID بيتولد مرة واحدة وبيتخزن في الإعدادات على السيرفر، أو بييجي من متغيرات
+   البيئة لو موجودة. مش محتاج حساب جوجل ولا مشروع Firebase ولا أي فلوس. */
+let VAPID = null;
+function ensureVapid() {
+  if (VAPID) return VAPID;
+  let pub = process.env.VAPID_PUBLIC_KEY || '';
+  let priv = process.env.VAPID_PRIVATE_KEY || '';
+  if (!pub || !priv) {
+    if (!db.settings.vapid || !db.settings.vapid.publicKey) {
+      const k = webpush.generateVAPIDKeys();
+      db.settings.vapid = { publicKey: k.publicKey, privateKey: k.privateKey, at: now() };
+      save();
+    }
+    pub = db.settings.vapid.publicKey;
+    priv = db.settings.vapid.privateKey;
+  }
+  webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:ma7moud.elmasry3@gmail.com', pub, priv);
+  VAPID = { publicKey: pub, privateKey: priv };
+  return VAPID;
+}
+
+/* اشتراك واحد لكل جهاز؛ بنشيل الاشتراك لو خدمة الدفع قالت إنه مات (404/410). */
+function addPushSub(cap, sub) {
+  if (!cap || !sub || typeof sub.endpoint !== 'string' || !sub.endpoint) throw new Error('اشتراك الإشعارات مش مقروء');
+  const clean = { endpoint: String(sub.endpoint).slice(0, 800), keys: { p256dh: String((sub.keys && sub.keys.p256dh) || ''), auth: String((sub.keys && sub.keys.auth) || '') }, at: now() };
+  if (!clean.keys.p256dh || !clean.keys.auth) throw new Error('مفاتيح الإشعارات ناقصة');
+  if (!Array.isArray(cap.push)) cap.push = [];
+  cap.push = cap.push.filter((x) => x.endpoint !== clean.endpoint);
+  cap.push.push(clean);
+  if (cap.push.length > 5) cap.push = cap.push.slice(-5);
+  save();
+  return clean;
+}
+function dropPushSub(cap, endpoint) {
+  if (!cap || !Array.isArray(cap.push)) return;
+  cap.push = cap.push.filter((x) => x.endpoint !== endpoint);
+  save();
+}
+
+/* بيتبعت بعد إنشاء الطلب، في نفس اللحظة اللي الشاشات المفتوحة بتاخد فيها الحدث.
+   أي فشل هنا مش بيأثر على الطلب نفسه. */
+async function pushRideToCaptains(ride) {
+  try {
+    if (!ride || ride.status !== 'requested') return;
+    const v = ensureVapid();
+    const caps = Object.values(db.captains).filter((c) => (c.status || 'approved') === 'approved'
+      && Array.isArray(c.push) && c.push.length && sameCorridor({ role: 'captain', corridor: c.corridor || '' }, ride.corridor));
+    if (!caps.length) return;
+    const payload = JSON.stringify({
+      title: 'طلب جديد على خطك',
+      body: (ride.from || '') + ' ← ' + (ride.to || ''),
+      rideId: ride.id,
+      tag: 'tt-' + ride.id,
+      url: '/?captain=1&ride=' + encodeURIComponent(ride.id),
+    });
+    for (const c of caps) {
+      for (const sub of [...c.push]) {
+        try {
+          await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, payload, { TTL: 120, urgency: 'high' });
+        } catch (e) {
+          const code = Number(e && e.statusCode);
+          if (process.env.PUSH_DEBUG) console.error('push send', code, e && e.message);
+          if (code === 404 || code === 410) dropPushSub(c, sub.endpoint);
+        }
+      }
+    }
+  } catch (e) { if (process.env.PUSH_DEBUG) console.error('push outer', e && e.message); }
 }
 
 function setStatus(ride, status, by, captainId) {
@@ -956,6 +1028,22 @@ const server = http.createServer(async (req, res) => {
       save();
       await flush();
       return json(res, 201, { captain: { id: c.id, name: c.name, plate: c.plate, corridor: c.corridor || '', status: c.status } });
+    }
+
+    /* مفتاح الإشعارات العام: المتصفح محتاجه عشان يعمل اشتراك */
+    if (p === '/api/push/key' && req.method === 'GET') {
+      try { return json(res, 200, { key: ensureVapid().publicKey }); }
+      catch (e) { return json(res, 500, { error: 'الإشعارات مش متاحة دلوقتي' }); }
+    }
+    /* الكابتن بيسجّل اشتراك جهازه (أو بيشيله) بتوكنه هو */
+    if (p === '/api/captain/push' && req.method === 'POST') {
+      const b = await body(req);
+      const cap = captainFor(req, url, b);
+      if (!cap) return json(res, 401, { error: 'كابتن مش معروف' });
+      if (b && b.remove && b.endpoint) { dropPushSub(cap, String(b.endpoint)); return json(res, 200, { ok: true, count: (cap.push || []).length }); }
+      try { addPushSub(cap, b && b.subscription); } catch (e) { return json(res, 400, { error: e.message }); }
+      await flush();
+      return json(res, 200, { ok: true, count: (cap.push || []).length });
     }
 
     if (p === '/api/captains' && req.method === 'GET') {

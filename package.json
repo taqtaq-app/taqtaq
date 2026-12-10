@@ -2,5 +2,8 @@
   "name": "taqtaq",
   "private": true,
   "type": "module",
-  "dependencies": { "pg": "^8.13.1" }
+  "dependencies": {
+    "pg": "^8.13.1",
+    "web-push": "^3.6.7"
+  }
 }
