@@ -4253,7 +4253,10 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       })() +
       (S2.delAsk
         ? '<div class="note mt12" style="border-color:#f3c2c2;background:#fdeeee"><b>تحذف حسابك نهائي؟</b><br>هيتشال سجل الكابتن بتاعك، وصور البطاقة والرخصة، واشتراك الإشعارات، واسمك ورقمك من المشاوير. مش هتقدر ترجع حسابك تاني.' +
-          '<button class="btn sm mt8" style="background:#b3261e;color:#fff" data-act="capDelGo">' + (S2.delBusy ? 'بيمسح…' : 'امسح حسابي نهائي') + '</button>' +
+          '<div class="tiny mt8">عشان مايحصلش بالغلط: اكتب كلمة «حذف» في الخانة، والزر بيتفتح بعدها.</div>' +
+          (S.isAdmin ? '<div class="tiny mt8">إنت صاحب المشروع: بعد الحذف تقدر تربط تكتكك تاني من «إدارة المشروع» ← «تكتكك»، من غير ما تحتاج حد.</div>' : '') +
+          '<input class="inp mt8" data-field="cap:delword" placeholder="اكتب: حذف" value="' + sgEsc(S2.delWord || '') + '">' +
+          '<button class="btn sm mt8" data-act="capDelGo"' + (String(S2.delWord || '').trim() === 'حذف' ? ' style="background:#b3261e;color:#fff"' : ' disabled style="background:#d9cfcf;color:#fff"') + '>' + (S2.delBusy ? 'بيمسح…' : 'امسح حسابي نهائي') + '</button>' +
           '<button class="btn ghost sm mt8" data-act="capDelNo">إلغاء</button></div>'
         : '<button class="btn ghost sm mt12" data-act="capDelAsk" style="color:#b3261e">حذف حسابي وبياناتي</button>') +
       '<div class="row2 mt12"><button class="btn ghost sm" data-act="capLogGo">سجل مشاويري</button>' +
@@ -5169,10 +5172,12 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (act === 'ownBack') { go(S.own.ret || 'station'); return; }
     if (act === 'ownTrips') { go('ownTrips'); ownTripsLoad(); return; }
     if (act === 'capStatusNow') { capStatusSync(); showToast('بنشوف حالة حسابك'); return; }
-    if (act === 'capDelAsk') { S.capS.delAsk = true; render(); return; }
+    if (act === 'capDelAsk') { S.capS.delAsk = true; S.capS.delWord = ''; render(); return; }
     if (act === 'capDelNo') { S.capS.delAsk = false; render(); return; }
     if (act === 'capDelGo') {
       if (S.capS.delBusy) return;
+      /* الكلمة مكتوبة بإيده: مش ضغطة بالغلط */
+      if (String(S.capS.delWord || '').trim() !== 'حذف') { showToast('اكتب كلمة «حذف» في الخانة الأول'); return; }
       S.capS.delBusy = true; render();
       apiPost('/api/captain/delete-me', { token: S.capS.token }).then(function (j) {
         var d = (j && j.deleted) || {};
@@ -5618,6 +5623,13 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     }
     var f = el.getAttribute('data-field');
     if (!f) return;
+    if (f === 'cap:delword') {
+      S.capS.delWord = el.value;
+      var db_ = document.querySelector('[data-act="capDelGo"]');
+      var ok_ = String(el.value || '').trim() === 'حذف';
+      if (db_) { db_.disabled = !ok_; db_.style.background = ok_ ? '#b3261e' : '#d9cfcf'; }
+      return;
+    }
     if (f.indexOf('cap:') === 0) { S.capS.reg[f.slice(4)] = el.value; S.capS.err = ''; capRegBarSync(); return; }
     if (f.indexOf('own:') === 0) { S.own.form[f.slice(4)] = el.value; return; }
     if (f.indexOf('sg:') === 0) { sgState()[f.slice(3)] = el.value; return; }
