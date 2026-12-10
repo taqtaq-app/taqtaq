@@ -611,21 +611,68 @@ function ensureVapid() {
 }
 
 /* اشتراك واحد لكل جهاز؛ بنشيل الاشتراك لو خدمة الدفع قالت إنه مات (404/410). */
-function addPushSub(cap, sub) {
+/* اشتراكات الإشعارات ليها كتابتها لوحدها، مش جوه مستند التطبيق.
+   المستند بيتكتب كله على أي تغيير، ونسختين من السيرفر (وقت النشر) كل واحدة
+   بتكتب سجل الكابتن كامل، فالاشتراك اللي اتكتب في واحدة كان بيتمسح بكتابة
+   التانية. دلوقتي كل اشتراك صف لوحده (taqtaq_push)، ومستند الطلبات
+   والكباتن زي ما هو بالحرف. */
+let pushSubs = {};
+async function loadPushSubs() {
+  pushSubs = {};
+  if (pool) {
+    try {
+      await pool.query('create table if not exists taqtaq_push (captain_id text not null, endpoint text not null, keys jsonb not null, at timestamptz not null default now(), primary key (captain_id, endpoint))');
+      const r = await pool.query('select captain_id, endpoint, keys, at from taqtaq_push');
+      for (const row of r.rows) {
+        (pushSubs[row.captain_id] = pushSubs[row.captain_id] || []).push({
+          endpoint: row.endpoint, keys: row.keys || {},
+          at: row.at && row.at.toISOString ? row.at.toISOString() : String(row.at || ''),
+        });
+      }
+    } catch (e) { console.error('push subs load failed:', e.message); }
+  } else {
+    pushSubs = (db.pushsubs && typeof db.pushsubs === 'object') ? JSON.parse(JSON.stringify(db.pushsubs)) : {};
+  }
+  /* ترحيل: أي اشتراك كان متخزن جوه سجل الكابتن بيتنقل للجدول ويتشال من المستند */
+  let moved = 0;
+  for (const c of Object.values(db.captains || {})) {
+    if (!Array.isArray(c.push) || !c.push.length) { if ('push' in c) delete c.push; continue; }
+    for (const s of c.push) {
+      if (!s || !s.endpoint) continue;
+      const list = pushSubs[c.id] = pushSubs[c.id] || [];
+      if (!list.some((x) => x.endpoint === s.endpoint)) { list.push({ endpoint: s.endpoint, keys: s.keys || {}, at: s.at || now() }); moved++; }
+    }
+    delete c.push;
+  }
+  if (moved || pool) {
+    if (pool) { for (const id of Object.keys(pushSubs)) for (const s of pushSubs[id]) await pool.query('insert into taqtaq_push (captain_id, endpoint, keys) values ($1,$2,$3) on conflict (captain_id, endpoint) do nothing', [id, s.endpoint, s.keys]); }
+    else { db.pushsubs = pushSubs; }
+    save();
+  }
+}
+function subsOf(captainId) { return (pushSubs[captainId] || []).slice(); }
+async function addPushSub(cap, sub) {
   if (!cap || !sub || typeof sub.endpoint !== 'string' || !sub.endpoint) throw new Error('اشتراك الإشعارات مش مقروء');
   const clean = { endpoint: String(sub.endpoint).slice(0, 800), keys: { p256dh: String((sub.keys && sub.keys.p256dh) || ''), auth: String((sub.keys && sub.keys.auth) || '') }, at: now() };
   if (!clean.keys.p256dh || !clean.keys.auth) throw new Error('مفاتيح الإشعارات ناقصة');
-  if (!Array.isArray(cap.push)) cap.push = [];
-  cap.push = cap.push.filter((x) => x.endpoint !== clean.endpoint);
-  cap.push.push(clean);
-  if (cap.push.length > 5) cap.push = cap.push.slice(-5);
-  save();
+  const list = (pushSubs[cap.id] || []).filter((x) => x.endpoint !== clean.endpoint);
+  list.push(clean);
+  pushSubs[cap.id] = list.slice(-5);
+  if (pool) await pool.query('insert into taqtaq_push (captain_id, endpoint, keys, at) values ($1,$2,$3, now()) on conflict (captain_id, endpoint) do update set keys = $3, at = now()', [cap.id, clean.endpoint, clean.keys]);
+  else { db.pushsubs = pushSubs; save(); }
   return clean;
 }
-function dropPushSub(cap, endpoint) {
-  if (!cap || !Array.isArray(cap.push)) return;
-  cap.push = cap.push.filter((x) => x.endpoint !== endpoint);
-  save();
+async function dropPushSub(cap, endpoint) {
+  if (!cap || !endpoint) return;
+  pushSubs[cap.id] = (pushSubs[cap.id] || []).filter((x) => x.endpoint !== endpoint);
+  if (!pushSubs[cap.id].length) delete pushSubs[cap.id];
+  if (pool) await pool.query('delete from taqtaq_push where captain_id = $1 and endpoint = $2', [cap.id, String(endpoint)]);
+  else { db.pushsubs = pushSubs; save(); }
+}
+async function dropAllPushSubs(captainId) {
+  delete pushSubs[captainId];
+  if (pool) await pool.query('delete from taqtaq_push where captain_id = $1', [captainId]);
+  else { db.pushsubs = pushSubs; save(); }
 }
 
 /* بيتبعت بعد إنشاء الطلب، في نفس اللحظة اللي الشاشات المفتوحة بتاخد فيها الحدث.
@@ -635,7 +682,7 @@ async function pushRideToCaptains(ride) {
     if (!ride || ride.status !== 'requested') return;
     const v = ensureVapid();
     const caps = Object.values(db.captains).filter((c) => (c.status || 'approved') === 'approved'
-      && Array.isArray(c.push) && c.push.length && sameCorridor({ role: 'captain', corridor: c.corridor || '' }, ride.corridor));
+      && subsOf(c.id).length && sameCorridor({ role: 'captain', corridor: c.corridor || '' }, ride.corridor));
     if (!caps.length) return;
     const payload = JSON.stringify({
       title: 'طلب جديد على خطك',
@@ -645,13 +692,13 @@ async function pushRideToCaptains(ride) {
       url: '/?captain=1&ride=' + encodeURIComponent(ride.id),
     });
     for (const c of caps) {
-      for (const sub of [...c.push]) {
+      for (const sub of subsOf(c.id)) {
         try {
           await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, payload, { TTL: 120, urgency: 'high' });
         } catch (e) {
           const code = Number(e && e.statusCode);
           if (process.env.PUSH_DEBUG) console.error('push send', code, e && e.message);
-          if (code === 404 || code === 410) dropPushSub(c, sub.endpoint);
+          if (code === 404 || code === 410) await dropPushSub(c, sub.endpoint);
         }
       }
     }
@@ -1054,17 +1101,16 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/captain/push' && req.method === 'GET') {
       const cap = captainFor(req, url, {});
       if (!cap) return json(res, 401, { error: 'كابتن مش معروف' });
-      return json(res, 200, { count: (cap.push || []).length });
+      return json(res, 200, { count: subsOf(cap.id).length });
     }
 
     if (p === '/api/captain/push' && req.method === 'POST') {
       const b = await body(req);
       const cap = captainFor(req, url, b);
       if (!cap) return json(res, 401, { error: 'كابتن مش معروف' });
-      if (b && b.remove && b.endpoint) { dropPushSub(cap, String(b.endpoint)); return json(res, 200, { ok: true, count: (cap.push || []).length }); }
-      try { addPushSub(cap, b && b.subscription); } catch (e) { return json(res, 400, { error: e.message }); }
-      await flush();
-      return json(res, 200, { ok: true, count: (cap.push || []).length });
+      if (b && b.remove && b.endpoint) { await dropPushSub(cap, String(b.endpoint)); return json(res, 200, { ok: true, count: subsOf(cap.id).length }); }
+      try { await addPushSub(cap, b && b.subscription); } catch (e) { return json(res, 400, { error: e.message }); }
+      return json(res, 200, { ok: true, count: subsOf(cap.id).length });
     }
 
     /* تجربة إشعار لكابتن بعينه: صاحب المشروع بس. بتبعت إشعار حقيقي وترجع
@@ -1075,7 +1121,7 @@ const server = http.createServer(async (req, res) => {
       if (!adminOk(req, url, b)) return json(res, 401, { error: 'مش مصرح' });
       const cap = db.captains[pt[1]];
       if (!cap) return json(res, 404, { error: 'مفيش كابتن بالرقم ده' });
-      const subs = Array.isArray(cap.push) ? [...cap.push] : [];
+      const subs = subsOf(cap.id);
       if (!subs.length) return json(res, 400, { error: 'الكابتن معندوش اشتراك إشعارات محفوظ' });
       ensureVapid();
       const payload = JSON.stringify({
@@ -1092,7 +1138,7 @@ const server = http.createServer(async (req, res) => {
         } catch (e) {
           const code = Number(e && e.statusCode) || 0;
           results.push({ ok: false, status: code, host: (function () { try { return new URL(sub.endpoint).host; } catch (er) { return ''; } })(), error: String((e && e.body) || (e && e.message) || e).slice(0, 300) });
-          if (code === 404 || code === 410) dropPushSub(cap, sub.endpoint);
+          if (code === 404 || code === 410) await dropPushSub(cap, sub.endpoint);
         }
       }
       return json(res, 200, { captain: cap.id, subs: subs.length, results });
@@ -1108,9 +1154,9 @@ const server = http.createServer(async (req, res) => {
           createdAt: c.createdAt, self: !!c.ownerAdminId,
           /* اشتراكات الإشعارات: عددها والجهاز اللي جاية منه، من غير اللينك نفسه
              (اللينك مفتاح، مش بيتعرض لحد) */
-          pushSubs: Array.isArray(c.push) ? c.push.length : 0,
-          pushHost: (function () { try { return (Array.isArray(c.push) && c.push[0] && new URL(c.push[0].endpoint).host) || ''; } catch (e) { return ''; } })(),
-          pushAt: (Array.isArray(c.push) && c.push.length && c.push[c.push.length - 1].at) || '',
+          pushSubs: subsOf(c.id).length,
+          pushHost: (function () { try { return (subsOf(c.id)[0] && new URL(subsOf(c.id)[0].endpoint).host) || ''; } catch (e) { return ''; } })(),
+          pushAt: (subsOf(c.id).length && subsOf(c.id)[subsOf(c.id).length - 1].at) || '',
         })).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
         return json(res, 200, { captains: list });
       }
@@ -1140,6 +1186,7 @@ const server = http.createServer(async (req, res) => {
         if ((cap.status || 'approved') === 'pending') return json(res, 400, { error: 'الكابتن لسه مستني قرار — وافق أو ارفض الأول' });
         if (cap.ownerAdminId) return json(res, 400, { error: 'التكتك ده مربوط بحساب صاحب المشروع، مش بيتحذف من هنا' });
         delete db.captains[cap.id];
+        try { await dropAllPushSubs(cap.id); } catch (e) { }
         try {
           if (pool) await pool.query('delete from taqtaq_photo where captain_id = $1', [cap.id]);
           else for (const k of Object.keys(db.photos || {})) if (k.indexOf(cap.id + ':') === 0) delete db.photos[k];
@@ -1382,6 +1429,7 @@ function scheduleKeepWarm(minutes) {
 }
 
 await initStore();
+await loadPushSubs();
 server.listen(PORT, HOST, () => {
   scheduleKeepWarm(keepWarmMinutes);
   console.log('طق طق server on http://' + HOST + ':' + PORT + '  (' + (pool ? 'postgres' : 'file ' + DB_FILE) + ')');
