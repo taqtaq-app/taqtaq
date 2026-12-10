@@ -5650,7 +5650,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     (function(){ var b=document.getElementById('boot'); if(b&&b.parentNode) b.parentNode.removeChild(b); })();
     apiProbe();
     /* الـ service worker بيتسجل على طول، بس إذن الإشعارات مش بيتطلب غير لما الكابتن يدوس بنفسه */
-    try { if (navigator.serviceWorker && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(function () { }); } catch (e) { }
+    try { if (navigator.serviceWorker && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(function () { }); } catch (e) { }
     var pushRide = (location.search.match(/[?&]ride=([^&]+)/) || [])[1];
     if (pushRide) S.capS.pushRide = decodeURIComponent(pushRide);
     if (/[?&]captain=1/.test(location.search) || /^#captain/.test(location.hash)) {

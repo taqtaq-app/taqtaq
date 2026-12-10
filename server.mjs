@@ -1238,7 +1238,9 @@ const server = http.createServer(async (req, res) => {
 
     // the app itself
     if ((p === '/' || p === '/index.html' || p === '/app') && fs.existsSync(APP_FILE)) {
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+      /* التطبيق بيتغيّر كل يوم، فالمتصفح مايحفظوش خالص: أي فتح بيجيب النسخة اللي على السيرفر.
+         من غير كده تليفون فضّلت الصفحة مفتوحة عنده بيفضل على نسخة قديمة. */
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store, no-cache, must-revalidate, max-age=0', pragma: 'no-cache', expires: '0' });
       return fs.createReadStream(APP_FILE).pipe(res);
     }
 
