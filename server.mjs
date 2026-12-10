@@ -185,14 +185,20 @@ function captainSummary(list, capId) {
   const month = cairoStartOfMonth(nowD);
   const at = (r) => Date.parse(r.endedAt || r.createdAt || 0) || 0;
   const win = (from) => {
-    let cash = 0, done = 0, cancelled = 0, missed = 0;
+    let cash = 0, done = 0, cancelled = 0, missed = 0, unconfirmed = 0, unable = 0;
     for (const r of list) {
       if (at(r) < from) continue;
       if (r.status === 'completed') { done++; cash += (Number(r.fare) || 0); }
       else if (r.status === 'cancelled') cancelled++;
-      else if (r.status === 'expired' && r.deliveries && r.deliveries[capId]) missed++;
+      else if (r.status === 'expired') {
+        const o = (r.offers || {})[capId];
+        if (!o) continue;
+        if (o.unableAt) unable++;
+        else if (o.seenAt) missed++;
+        else unconfirmed++;
+      }
     }
-    return { cash, done, cancelled, missed, from: new Date(from).toISOString() };
+    return { cash, done, cancelled, missed, unconfirmed, unable, from: new Date(from).toISOString() };
   };
   return { today: win(today), week: win(week), month: win(month), all: win(0) };
 }
@@ -651,7 +657,7 @@ const server = http.createServer(async (req, res) => {
       /* الطلبات اللي عدّت من غير ما حد يقبلها: بس اللي وصلت لشاشته فعلاً.
          اللي مات والشاشة مقفولة مش زنبه، فمش بيتحسب عليه. */
       const missed = Object.values(db.rides)
-        .filter((r) => r.status === 'expired' && r.deliveries && r.deliveries[cap.id])
+        .filter((r) => r.status === 'expired' && r.offers && r.offers[cap.id])
         .sort((a, b2) => (a.createdAt < b2.createdAt ? 1 : -1))
         .slice(0, 300)
         .map((r) => ({ id: r.id, ts: r.createdAt, deliveredAt: r.deliveries[cap.id], offer: (r.offers || {})[cap.id] || null, from: r.from, to: r.to, corridor: r.corridor || '' }));
@@ -1017,8 +1023,13 @@ const server = http.createServer(async (req, res) => {
 setInterval(() => {
   for (const r of Object.values(db.rides)) {
     if (r.status === 'requested' && Date.now() - Date.parse(r.createdAt) > 180000) {
+      /* القاعدة العادلة: «عرضناه على السيرفر» مش دليل إنه وصل تليفونه.
+         اللي اتشاف على الشاشة ومسّي = مسّيه. اللي محدش أكّد وصوله = مش محسوب عليه. */
       const at = now();
-      for (const o of Object.values(r.offers || {})) if (!o.seenAt && !o.unableAt && !o.ignoredAt) o.ignoredAt = at;
+      for (const o of Object.values(r.offers || {})) {
+        if (o.seenAt) { if (!o.unableAt && !o.ignoredAt) o.ignoredAt = at; }
+        else if (!o.unconfirmedAt) o.unconfirmedAt = at;
+      }
       try { setStatus(r, 'expired', 'system'); } catch { }
     }
   }

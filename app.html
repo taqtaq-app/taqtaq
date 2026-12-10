@@ -2793,7 +2793,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var from = capLogFrom(win);
     var when = function (r) { return Date.parse(r.createdAt || r.ts || 0) || 0; };
     var rides = (L.rides || []).filter(function (r) { return when(r) >= from; });
-    var missed = (L.missed || []).filter(function (r) { return when(r) >= from; });
+    var missedAll = (L.missed || []).filter(function (r) { return when(r) >= from; });
+    var missed = missedAll.filter(function (r) { return r.offer && r.offer.seenAt && !r.offer.unableAt; });
 
     var done = rides.filter(function (r) { return r.status === 'completed'; });
     var cancelled = rides.filter(function (r) { return r.status === 'cancelled'; });
@@ -2815,12 +2816,12 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       return '<button class="' + (win === w[0] ? 'on' : '') + '" data-act="capLogWin" data-v="' + w[0] + '">' + w[1] + '</button>';
     }).join('') + '</div>';
 
-    var hasAny = rides.length || missed.length;
+    var hasAny = rides.length || missedAll.length;
     var stats = !hasAny ? '' : '<div class="stats">' +
       '<div class="stat wide"><div class="k">كاش في إيدك (مشاوير خلصت)</div><div class="v">' + C.moneyShort(cash) + '</div></div>' +
       '<div class="stat"><div class="k">مشاوير خلصت</div><div class="v">' + done.length + '</div></div>' +
       '<div class="stat"><div class="k">اتلغت</div><div class="v">' + cancelled.length + '</div></div>' +
-      '<div class="stat"><div class="k">وصلتلك ومحدش قبلها</div><div class="v">' + missed.length + '</div></div>' +
+      '<div class="stat"><div class="k">شفتها ومسّيتها</div><div class="v">' + missed.length + '</div></div>' +
       '</div>';
 
     var note = '<div class="note">الأرقام دي كاش قبضته إيدك من الراكب. التطبيق مش بيمسك فلوس ومش بيدين حد.' +
@@ -2844,11 +2845,10 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     function offerLabel(o) {
       if (!o) return '';
       if (o.unableAt) return ' · قلت مش قادر';
-      if (o.seenAt) return ' · شفته ومسّيته';
-      if (o.ignoredAt) return ' · مسّيتهاش';
-      return '';
+      if (o.seenAt) return ' · شفتها ومسّيتها';
+      return ' · مش متأكد إنها وصلت تليفونك';
     }
-    var missedRows = missed.length ? '<div class="h2">طلبات وصلتلك ومحدش قبلها</div>' + missed.map(function (r) {
+    var missedRows = missedAll.length ? '<div class="h2">طلبات عدّت من غير قبول</div>' + missedAll.map(function (r) {
       return '<div class="lrow"><div class="main"><div class="t">' + r.from + ' ← ' + r.to + '</div>' +
         '<div class="s">' + capLogDateLabel(r.ts) + ' · ' + C.clockLabel(r.ts) + ' · ' + capLogBadge('expired') + offerLabel(r.offer) + '</div></div>' +
         '<div class="amt">—</div></div>';
