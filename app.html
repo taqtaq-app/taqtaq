@@ -2987,7 +2987,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var t = store.tariffs[g];
     function field(label, hint, key, step) {
       return '<div class="field"><span class="fl">' + label + '<small>' + hint + '</small></span>' +
-        '<input type="number" inputmode="decimal" dir="ltr" step="' + step + '" data-field="' + key + '" data-gov="' + g + '" value="' + t[key] + '"' + (adminTok() ? '' : ' disabled') + '></div>';
+        '<input type="number" inputmode="decimal" dir="ltr" step="' + step + '" data-field="' + key + '" data-gov="' + g + '" value="' + t[key] + '"' + (S.tariffCanEdit ? '' : ' disabled') + '></div>';
     }
     var sample = C.fare({ tariff: t, optionId: 'normal', km: 5, mins: 15, roundTrip: false, night: false, waitMin: 0 });
     var sampleRT = C.fare({ tariff: t, optionId: 'normal', km: 5, mins: 15, roundTrip: true, night: false, waitMin: 0 });
@@ -2998,11 +2998,10 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       (function () {
         var m = S.tariffMeta || {};
         if (!S.tariffLoaded) setTimeout(hydrateSettings, 0);
-        var isAd = !!adminTok();
         return '<div class="tiny">' + (m.fromServer
           ? 'التسعيرة دي محفوظة على السيرفر' + (m.by ? ' — آخر تعديل: ' + m.by : '') + '، وأي تعديل بيوصل لكل التليفونات.'
           : 'التسعيرة دي لسه محلية على الجهاز ده. أول ما تتعدّل من حساب المشرف هتتحفظ على السيرفر.') + '</div>' +
-          (isAd ? '' : '<div class="note mt8">التسعيرة بيعدّلها صاحب المشروع أو مدير النظام. إنت شايفها بس.</div>');
+          (S.tariffCanEdit ? '' : '<div class="note mt8">التسعيرة بيعدّلها صاحب المشروع أو مدير النظام. إنت شايفها بس.</div>');
       })() +
       field('الافتتاحي', 'تقديري — عدّله إنت', 'base', 0.5) +
       field('سعر الكيلو', 'الافتراضي ١٠ ج.م — عدّله إنت', 'perKm', 0.25) +
@@ -3014,9 +3013,9 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       field('دقايق انتظار مجانية', 'قبل ما تبدأ تحسب', 'waitFreeMin', 1) +
       field('متوسط السرعة', 'كم/ساعة — بيحدد حساب الوقت', 'avgSpeed', 1) +
       '<div class="field"><span class="fl">زيادة الليل شغالة<small>اقفلها لو مش عايزها</small></span>' +
-      '<label class="sw"><input type="checkbox" data-field="nightOn" data-gov="' + g + '" ' + (t.nightOn ? 'checked' : '') + '><span></span></label></div>' +
+      '<label class="sw"><input type="checkbox" data-field="nightOn" data-gov="' + g + '" ' + (t.nightOn ? 'checked' : '') + (S.tariffCanEdit ? '' : ' disabled') + '><span></span></label></div>' +
       '<div class="field"><span class="fl">رسوم الانتظار شغالة<small>اقفلها لو مش عايزها</small></span>' +
-      '<label class="sw"><input type="checkbox" data-field="waitOn" data-gov="' + g + '" ' + (t.waitOn ? 'checked' : '') + '><span></span></label></div>' +
+      '<label class="sw"><input type="checkbox" data-field="waitOn" data-gov="' + g + '" ' + (t.waitOn ? 'checked' : '') + (S.tariffCanEdit ? '' : ' disabled') + '><span></span></label></div>' +
       '<div class="note">مثال ٥ كم من غير ليل ولا انتظار: ذهاب فقط = <b id="sample">' + C.moneyShort(sample.total) + '</b> · ذهاب وعودة = <b id="sample2">' + C.moneyShort(sampleRT.total) + '</b><br>الكيلو في الذهاب والعودة = ' + (t.perKm * (1 - t.rtDiscount / 100)) + ' ج.م بدل ' + t.perKm + '</div>' +
       '<button class="btn ghost sm mt12" data-act="resetTariff">رجّع الأرقام الأصلية</button>' +
       '</div></div>';
@@ -4374,8 +4373,23 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
   function adminTok() { try { return localStorage.getItem('tt_admin_token') || ''; } catch (e) { return ''; } }
 
   /* التسعيرة بقت على السيرفر: بنقراها عند الفتح، والنسخة اللي على الجهاز كاش بس */
+  /* التسعيرة بيكتبها صاحب المشروع أو مدير النظام بس. مدير التشغيل بيشوفها للقراية،
+     عشان مايحصلش إنه يعدّلها على الجهاز والسيرفر يرفضها فتختلف نسخة الجهاز عن السيرفر. */
+  function loadTariffRole() {
+    if (!API.on || !adminTok()) { S.tariffCanEdit = false; return; }
+    apiGet('/api/admin/me?token=' + encodeURIComponent(adminTok())).then(function (m) {
+      var can = !!(m && (m.canManageAdmins || (m.admin && (m.admin.via === 'legacy' || m.admin.role === 'sys'))));
+      if (can !== !!S.tariffCanEdit) {
+        S.tariffCanEdit = can;
+        S.tariffLoaded = true;
+        if (S.screen === 'tariff') render();
+      }
+    }).catch(function () { S.tariffCanEdit = false; });
+  }
+
   function hydrateSettings() {
     if (!API.on) return;
+    loadTariffRole();
     apiGet('/api/settings').then(function (j) {
       var t = (j && j.tariffs) || {};
       S.tariffMeta = { fromServer: !!(t.alex || t.beh), at: j.updatedAt || '', by: j.updatedBy || '' };
@@ -5144,8 +5158,14 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (act === 'tgov') { S.tariffGov = v; render(); return; }
     if (act === 'ndGov') { S.nd.gov = v; S.nd.zone = C.GOVS[v].zones[0].id; render(); return; }
     if (act === 'resetTariff') {
+      if (!S.tariffCanEdit) { showToast('التسعيرة بيعدّلها صاحب المشروع أو مدير النظام'); return; }
       store.tariffs[S.tariffGov] = JSON.parse(JSON.stringify(C.DEFAULTS.tariffs[S.tariffGov]));
       save();
+      if (adminTok()) {
+        apiPut('/api/settings/tariffs', { token: adminTok(), gov: S.tariffGov, values: store.tariffs[S.tariffGov] })
+          .then(function (j) { S.tariffMeta = { fromServer: true, at: j.updatedAt || '', by: j.updatedBy || '' }; render(); })
+          .catch(function (e) { showToast('اتحفظت على الجهاز بس: ' + e.message); });
+      }
       showToast('رجعت الأرقام الأصلية');
       render();
       return;
@@ -5287,6 +5307,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       return;
     }
     var gov = el.getAttribute('data-gov');
+    if (gov && !S.tariffCanEdit) { render(); return; }   /* مدير التشغيل مش بيكتب التسعيرة: الشاشة للقراية بس */
     if (gov && store.tariffs[gov] && typeof store.tariffs[gov][f] !== 'undefined') {
       if (f === 'nightOn' || f === 'waitOn') {
         store.tariffs[gov][f] = !!el.checked;
@@ -5296,7 +5317,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         store.tariffs[gov][f] = num;
       }
       save();
-      if (adminTok()) {
+      if (S.tariffCanEdit && adminTok()) {
         apiPut('/api/settings/tariffs', { token: adminTok(), gov: gov, values: store.tariffs[gov] })
           .then(function (j) { S.tariffMeta = { fromServer: true, at: j.updatedAt || '', by: j.updatedBy || '' }; })
           .catch(function (e) { showToast('اتحفظت على الجهاز بس: ' + e.message); });
