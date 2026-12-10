@@ -4765,6 +4765,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         g.loading = false;
         try { localStorage.setItem('tt_admin_token', g.token || ''); } catch (e) { }
         render();
+        /* بعد الدخول، القايمة لازم تبان بأدوات صاحب المشروع على طول من غير ما يعمل تحديث */
+        loadTariffRole();
       });
     }).catch(function (e) {
       g.loading = false;
