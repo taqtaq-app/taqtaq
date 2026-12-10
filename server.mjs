@@ -178,7 +178,10 @@ function cairoStartOfMonth(d) {
   return Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1) - off;
 }
 /* ملخص كاش الكابتن: من المشاوير الحقيقية بس، ومفيش أي رصيد عند التطبيق */
-function captainSummary(list, capId) {
+function captainSummary(list, capId, offersFrom) {
+  /* الأرقام اللي مش على مشاويره هو (طلبات عدّت من غير قبول) بتتحسب من كل المشاوير
+     اللي فيها عرض ليه، مش من اللي اتقبلت بس. */
+  const src = Array.isArray(offersFrom) ? offersFrom : list;
   const nowD = new Date();
   const today = cairoStartOfDay(nowD);
   const week = today - 6 * 86400000;
@@ -190,13 +193,14 @@ function captainSummary(list, capId) {
       if (at(r) < from) continue;
       if (r.status === 'completed') { done++; cash += (Number(r.fare) || 0); }
       else if (r.status === 'cancelled') cancelled++;
-      else if (r.status === 'expired') {
-        const o = (r.offers || {})[capId];
-        if (!o) continue;
-        if (o.unableAt) unable++;
-        else if (o.seenAt) missed++;
-        else unconfirmed++;
-      }
+    }
+    for (const r of src) {
+      if (at(r) < from || r.status !== 'expired') continue;
+      const o = (r.offers || {})[capId];
+      if (!o) continue;
+      if (o.unableAt) unable++;
+      else if (o.seenAt) missed++;
+      else unconfirmed++;
     }
     return { cash, done, cancelled, missed, unconfirmed, unable, from: new Date(from).toISOString() };
   };
@@ -661,8 +665,9 @@ const server = http.createServer(async (req, res) => {
         .sort((a, b2) => (a.createdAt < b2.createdAt ? 1 : -1))
         .slice(0, 300)
         .map((r) => ({ id: r.id, ts: r.createdAt, deliveredAt: r.deliveries[cap.id], offer: (r.offers || {})[cap.id] || null, from: r.from, to: r.to, corridor: r.corridor || '' }));
-      const allMine = Object.values(db.rides).filter((r) => r.captainId === cap.id);
-      return json(res, 200, { captain: { id: cap.id, name: cap.name, corridor: cap.corridor || '' }, rides: mine, missed, summary: captainSummary(allMine, cap.id) });
+      const allRides = Object.values(db.rides);
+      const allMine = allRides.filter((r) => r.captainId === cap.id);
+      return json(res, 200, { captain: { id: cap.id, name: cap.name, corridor: cap.corridor || '' }, rides: mine, missed, summary: captainSummary(allMine, cap.id, allRides) });
     }
 
     /* الكابتن بيقول للسيرفر: شفت الطلب، أو مش قادر أرد */
@@ -742,11 +747,11 @@ const server = http.createServer(async (req, res) => {
       const perCap = {};
       for (const c of Object.values(db.captains)) {
         const mine = all.filter((r) => r.captainId === c.id);
-        perCap[c.id] = { id: c.id, name: c.name, status: c.status || 'approved', ...captainSummary(mine, c.id) };
+        perCap[c.id] = { id: c.id, name: c.name, status: c.status || 'approved', ...captainSummary(mine, c.id, all) };
       }
       return json(res, 200, {
         at: now(),
-        totals: captainSummary(all, '__none__'),
+        totals: captainSummary(all, '__none__', all),
         captains: Object.values(perCap).sort((a, b) => b.all.cash - a.all.cash),
         subs: Object.keys(db.subs).length,
         pendingCaptains: Object.values(db.captains).filter((c) => (c.status || 'approved') === 'pending').length,
