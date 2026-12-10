@@ -43,6 +43,10 @@ function normalize(doc) {
   if (!d.settings || typeof d.settings !== 'object') d.settings = {};
   if (!d.settings.tariffs || typeof d.settings.tariffs !== 'object') d.settings.tariffs = {};
   if (!d.seq) d.seq = 0;
+  if (!d.gone || typeof d.gone !== 'object') d.gone = {};
+  if (!d.gone.captains || typeof d.gone.captains !== 'object') d.gone.captains = {};
+  /* اللي اتحذف نهائي مبيرجعش حتى لو نسخة قديمة كتبته تاني */
+  for (const id of Object.keys(d.gone.captains)) delete d.captains[id];
   return d;
 }
 function load() {
@@ -67,13 +71,19 @@ async function initStore() {
    بقى الحفظ دمج على مستوى المجموعات: اللي إحنا شايفينه بيكسب في السجل الواحد،
    واللي عندنا مش شايفينه (اتكتب من نسخة تانية) بيفضل موجود. */
 const MAP_KEYS = ['captains', 'rides', 'suggestions', 'lines', 'photos', 'admins', 'sessions', 'subs', 'settings'];
+/* الدمج بيعيد أي سجل مش موجود في الكتابة الجديدة، يعني الحذف كان بيترجع تاني
+   مع أول كتابة من نسخة قديمة. «gone» بيسجل اللي اتحذف نهائي، والدمج بيشيله
+   بعد ما يدمج. المشاوير زي ما هي، الحذف هنا للكباتن بس. */
+const GONE_SUB = `(select coalesce(array_agg(k), '{}'::text[]) from jsonb_object_keys(coalesce($1::jsonb->'gone'->'captains', '{}'::jsonb)) k)`;
 const MERGE_SQL = (() => {
   const parts = MAP_KEYS
-    .map((k) => `'${k}', coalesce(taqtaq_store.doc->'${k}', '{}'::jsonb) || coalesce($1::jsonb->'${k}', '{}'::jsonb)`)
+    .map((k) => (k === 'captains'
+      ? `'captains', ((coalesce(taqtaq_store.doc->'captains', '{}'::jsonb) || coalesce($1::jsonb->'captains', '{}'::jsonb)) - ${GONE_SUB})`
+      : `'${k}', coalesce(taqtaq_store.doc->'${k}', '{}'::jsonb) || coalesce($1::jsonb->'${k}', '{}'::jsonb)`))
     .join(', ');
-  const drop = MAP_KEYS.map((k) => ` - '${k}'`).join('') + " - 'seq'";
+  const drop = MAP_KEYS.map((k) => ` - '${k}'`).join('') + " - 'seq' - 'gone'";
   return `insert into taqtaq_store (id, doc) values ('db', $1::jsonb)
-    on conflict (id) do update set doc = ((taqtaq_store.doc${drop}) || jsonb_build_object(${parts}, 'seq', greatest(coalesce((taqtaq_store.doc->>'seq')::bigint, 0), coalesce(($1::jsonb->>'seq')::bigint, 0)))), updated_at = now()`;
+    on conflict (id) do update set doc = ((taqtaq_store.doc${drop}) || jsonb_build_object(${parts}, 'gone', coalesce(taqtaq_store.doc->'gone', '{}'::jsonb) || coalesce($1::jsonb->'gone', '{}'::jsonb), 'seq', greatest(coalesce((taqtaq_store.doc->>'seq')::bigint, 0), coalesce(($1::jsonb->>'seq')::bigint, 0)))), updated_at = now()`;
 })();
 
 function save() {
@@ -1186,6 +1196,8 @@ const server = http.createServer(async (req, res) => {
         if ((cap.status || 'approved') === 'pending') return json(res, 400, { error: 'الكابتن لسه مستني قرار — وافق أو ارفض الأول' });
         if (cap.ownerAdminId) return json(res, 400, { error: 'التكتك ده مربوط بحساب صاحب المشروع، مش بيتحذف من هنا' });
         delete db.captains[cap.id];
+        db.gone = db.gone || { captains: {} };
+        db.gone.captains[cap.id] = now();
         try { await dropAllPushSubs(cap.id); } catch (e) { }
         try {
           if (pool) await pool.query('delete from taqtaq_photo where captain_id = $1', [cap.id]);
