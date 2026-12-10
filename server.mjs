@@ -1049,6 +1049,14 @@ const server = http.createServer(async (req, res) => {
       catch (e) { return json(res, 500, { error: 'الإشعارات مش متاحة دلوقتي' }); }
     }
     /* الكابتن بيسجّل اشتراك جهازه (أو بيشيله) بتوكنه هو */
+    /* عدّاد الاشتراكات اللي على السيرفر: الشاشة بتسأل عنه عشان «شغالة» تبقى
+       من السيرفر مش من المتصفح بس */
+    if (p === '/api/captain/push' && req.method === 'GET') {
+      const cap = captainFor(req, url, {});
+      if (!cap) return json(res, 401, { error: 'كابتن مش معروف' });
+      return json(res, 200, { count: (cap.push || []).length });
+    }
+
     if (p === '/api/captain/push' && req.method === 'POST') {
       const b = await body(req);
       const cap = captainFor(req, url, b);

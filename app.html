@@ -3730,23 +3730,47 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
     return out;
   }
+  /* الحقيقة بتيجي من السيرفر: لو عنده اشتراك محفوظ، الشاشة تقول شغالة، ولو مفيش
+     تقول إنها مش متسجلة. من غير ده الشاشة كانت بتقول «تم» وخلاص */
+  function capPushCheck() {
+    if (!API.on || !S.capS.token) return;
+    apiGet('/api/captain/push?token=' + encodeURIComponent(S.capS.token)).then(function (j) {
+      var n = Number(j && j.count) || 0;
+      if (n > 0 && !S.capS.pushOn) { S.capS.pushOn = true; render(); }
+      else if (n === 0 && S.capS.pushOn) { S.capS.pushOn = false; render(); }
+    }).catch(function () { });
+  }
   function capPushAsk() {
     if (S.capS.pushBusy) return;
     S.capS.pushAsked = true;   /* مش هنسأله تاني في نفس الجلسة مهما كانت الإجابة */
     if (!('Notification' in window) || !navigator.serviceWorker) { S.capS.pushErr = 'المتصفح ده مش بيدعم الإشعارات'; render(); return; }
     S.capS.pushBusy = true; S.capS.pushErr = ''; render();
     Notification.requestPermission().then(function (perm) {
-      if (perm !== 'granted') { S.capS.pushBusy = false; render(); return; }
+      if (perm !== 'granted') {
+        S.capS.pushBusy = false;
+        S.capS.pushErr = perm === 'denied'
+          ? 'الإشعارات مرفوضة من المتصفح. من إعدادات كروم: إعدادات الموقع ← الإشعارات ← السماح، وبعدين دوس «جرّب تاني».'
+          : 'المتصفح مطلبش الإذن. دوس «جرّب تاني» واختار السماح.';
+        render(); return;
+      }
       return navigator.serviceWorker.ready.then(function (reg) {
         return apiGet('/api/push/key').then(function (j) {
           return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushB64ToU8(j.key) });
         }).then(function (sub) {
           return apiPost('/api/captain/push', { token: S.capS.token, subscription: sub.toJSON() });
-        }).then(function () { S.capS.pushOn = true; S.capS.pushBusy = false; render(); });
+        }).then(function () {
+          /* مش بنقول «تم» غير لما السيرفر يقول إن الاشتراك متسجل عنده */
+          return apiGet('/api/captain/push?token=' + encodeURIComponent(S.capS.token));
+        }).then(function (j) {
+          S.capS.pushBusy = false;
+          if (Number(j && j.count) > 0) { S.capS.pushOn = true; S.capS.pushErr = ''; }
+          else S.capS.pushErr = 'المتصفح وافق بس السيرفر ماسجّلش الاشتراك. دوس «جرّب تاني».';
+          render();
+        });
       });
     }).catch(function (e) {
       S.capS.pushBusy = false;
-      S.capS.pushErr = 'مش قادر أشغّل الإشعارات دلوقتي';
+      S.capS.pushErr = 'مش قادر أشغّل الإشعارات دلوقتي' + (e && e.message ? ' (' + String(e.message).slice(0, 60) + ')' : '');
       render();
     });
   }
@@ -3764,7 +3788,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (!API.on || !S.capS.token) return;
     esC = new EventSource(API.base + '/api/stream?role=captain&token=' + encodeURIComponent(S.capS.token) + '&corridor=' + encodeURIComponent(S.capS.corridor || ''));
     esC.addEventListener('snapshot', function (e) { var d = JSON.parse(e.data); S.capS.rides = d.open || []; if ('mine' in d) S.capS.mine = d.mine || null; if (d.me) S.capS.id = d.me; capMarkSeen(); render(); });
-    esC.addEventListener('snapshot', function () { capPushGoneCheck(); });
+    esC.addEventListener('snapshot', function () { capPushGoneCheck(); capPushCheck(); });
     esC.addEventListener('ride.created', function (e) {
       var r = JSON.parse(e.data);
       S.capS.rides = [r].concat((S.capS.rides || []).filter(function (x) { return x.id !== r.id; }));
@@ -4218,9 +4242,12 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       (function () {
         var perm = (typeof Notification === 'undefined') ? 'unsupported' : Notification.permission;
         if (S2.pushOn) return '<div class="note mt12">الإشعارات شغالة — الطلب هيوصلك على الموبايل حتى لو الشاشة مقفولة.</div>';
-        if (S2.pushErr) return '<div class="note mt12" style="color:#b3261e">' + sgEsc(S2.pushErr) + '</div>';
-        if (perm === 'denied' || S2.pushAsked) return '<div class="tiny mt12">الإشعارات مقفولة. تقدر تفتحها من إعدادات المتصفح لو حبيت.</div>';
-        if (perm === 'granted') return '<button class="btn ghost sm mt12" data-act="capPushOn">' + (S2.pushBusy ? 'بيشغّل…' : 'شغّل الإشعارات') + '</button>';
+        if (S2.pushErr) return '<div class="note mt12" style="color:#b3261e">' + sgEsc(S2.pushErr) + '</div>' +
+          '<button class="btn ghost sm mt8" data-act="capPushOn">' + (S2.pushBusy ? 'بيشغّل…' : 'جرّب تاني') + '</button>';
+        if (perm === 'denied') return '<div class="note mt12" style="color:#b3261e">الإشعارات مقفولة من المتصفح. من إعدادات كروم: إعدادات الموقع ← الإشعارات ← السماح.</div>' +
+          '<button class="btn ghost sm mt8" data-act="capPushOn">' + (S2.pushBusy ? 'بيشغّل…' : 'جرّب تاني') + '</button>';
+        if (S2.pushAsked) return '<div class="tiny mt12">الإشعارات لسه مش متسجلة على السيرفر. دوس «جرّب تاني» لو عايز تشغّلها.</div>' +
+          '<button class="btn ghost sm mt8" data-act="capPushOn">' + (S2.pushBusy ? 'بيشغّل…' : 'جرّب تاني') + '</button>';
         return '<button class="btn ghost sm mt12" data-act="capPushOn">' + (S2.pushBusy ? 'بيشغّل…' : 'شغّل الإشعارات') + '</button>';
       })() +
       '<div class="row2 mt12"><button class="btn ghost sm" data-act="capLogGo">سجل مشاويري</button>' +
