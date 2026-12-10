@@ -4466,7 +4466,10 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     g.loading = true; g.adminErr = '';
     render();
     var t = encodeURIComponent(g.token || '');
-    Promise.all([apiGet('/api/suggestions?token=' + t), apiGet('/api/lines'), apiGet('/api/captains?token=' + t)]).then(function (res) {
+    Promise.all([apiGet('/api/suggestions?token=' + t), apiGet('/api/lines'), apiGet('/api/captains?token=' + t), apiGet('/api/admin/me?token=' + t).catch(function () { return {}; })]).then(function (res) {
+      g.who = (res[3] && res[3].admin && res[3].admin.name) || g.who || '';
+      g.roleLabel = (res[3] && res[3].roleLabel) || '';
+      g.canManageAdmins = !!(res[3] && res[3].canManageAdmins);
       g.list = res[0].suggestions || [];
       g.lines = res[1].lines || [];
       g.caps = res[2].captains || [];
@@ -4518,6 +4521,24 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     apiPost('/api/suggestions/' + encodeURIComponent(id) + '/' + action, { token: g.token, fares: fares })
       .then(function () { adminLoad(); })
       .catch(function (e) { g.adminErr = e.message; render(); });
+  }
+
+  /* إضافة مشرف: مدير النظام أو صاحب المشروع بس (السيرفر بيرفض غيره) */
+  function adminAddBlock(g) {
+    if (!g.addOpen) return '<button class="btn ghost sm mt8" data-act="adminAddOpen">إضافة مشرف جديد</button>';
+    var role = g.newRole || 'ops';
+    return '<div class="note mt8"><div style="font-weight:800">مشرف جديد</div>' +
+      '<div class="field"><span class="fl">اسم المستخدم<small>حروف إنجليزي وأرقام</small></span><input class="in" dir="ltr" data-field="sg:newUser" value="' + sgEsc(g.newUser || '') + '" placeholder="ahmed"></div>' +
+      '<div class="field"><span class="fl">الاسم اللي هيظهر على قراراته</span><input class="in" data-field="sg:newName" value="' + sgEsc(g.newName || '') + '"></div>' +
+      '<div class="field"><span class="fl">الباسورد<small>٨ حروف على الأقل</small></span><input class="in" dir="ltr" type="password" data-field="sg:newPass" value=""></div>' +
+      '<div class="field"><span class="fl">الصلاحية</span><div class="corrchips">' +
+      '<button class="chip ' + (role === 'ops' ? 'on' : '') + '" data-act="adminNewRole" data-v="ops">مدير تشغيل</button>' +
+      '<button class="chip ' + (role === 'sys' ? 'on' : '') + '" data-act="adminNewRole" data-v="sys">مدير النظام</button>' +
+      '</div></div>' +
+      (g.addErr ? '<div class="muted" style="color:#b3261e">' + sgEsc(g.addErr) + '</div>' : '') +
+      (g.addOk ? '<div class="muted" style="color:#12805c">' + sgEsc(g.addOk) + '</div>' : '') +
+      '<button class="btn sm mt8" data-act="adminAdd">إنشاء الحساب</button>' +
+      '<button class="btn ghost sm mt8" data-act="adminAddOpen">إلغاء</button></div>';
   }
 
   function adminScreen() {
@@ -4590,6 +4611,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     };
     return '<div class="scr">' + topbar('لوحة المراجعة') +
       '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
+      '<div class="note mt8">داخل باسم: <b>' + sgEsc(g.who || '—') + '</b>' + (g.roleLabel ? ' · ' + sgEsc(g.roleLabel) : '') + '</div>' +
+      (g.canManageAdmins ? adminAddBlock(g) : '') +
       '<div class="h1">الكباتن المستنيين' + (capPend.length ? ' (' + capPend.length + ')' : '') + '</div>' +
       (capPend.length ? '<div class="note mt8" style="font-weight:800">' + capPend.length + (capPend.length === 1 ? ' كابتن مستني موافقتك' : ' كباتن مستنيين موافقتك') + '</div>' : '') +
       '<div class="muted">شوف صور البطاقة واللوحة، وبعدين وافق أو ارفض. الكابتن مش بيقدر يستقبل طلبات قبل موافقتك.</div>' +
@@ -4678,6 +4701,20 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (act === 'adminLegacyOn') { S.sugg.legacy = true; S.sugg.adminErr = ''; render(); return; }
     if (act === 'adminLegacyOff') { S.sugg.legacy = false; S.sugg.adminErr = ''; render(); return; }
     if (act === 'adminLogin') { adminLogin(); return; }
+    if (act === 'adminAddOpen') { var ga = sgState(); ga.addOpen = !ga.addOpen; ga.addErr = ''; ga.addOk = ''; render(); return; }
+    if (act === 'adminNewRole') { sgState().newRole = v === 'sys' ? 'sys' : 'ops'; render(); return; }
+    if (act === 'adminAdd') {
+      var gb = sgState();
+      if (!gb.newUser || !gb.newName || !gb.newPass) { gb.addErr = 'كمّل اسم المستخدم والاسم والباسورد'; render(); return; }
+      apiPost('/api/admin/accounts', { token: gb.token, user: gb.newUser, name: gb.newName, password: gb.newPass, role: gb.newRole || 'ops' })
+        .then(function (j) {
+          gb.addOk = 'اتعمل حساب ' + (j.admin && j.admin.name ? j.admin.name : '') + ' — سلّمه الباسورد بنفسك، مش بيتبعت لحد.';
+          gb.addErr = ''; gb.newUser = ''; gb.newName = ''; gb.newPass = '';
+          render();
+        })
+        .catch(function (e) { gb.addErr = e.message; gb.addOk = ''; render(); });
+      return;
+    }
     if (act === 'adminCapOk') { adminCapDecide(v, 'approve'); return; }
     if (act === 'adminCapNo') { adminCapDecide(v, 'reject'); return; }
     if (act === 'adminApprove') { adminDecide(v, 'approve'); return; }
