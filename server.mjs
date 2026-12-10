@@ -1059,6 +1059,37 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true, count: (cap.push || []).length });
     }
 
+    /* تجربة إشعار لكابتن بعينه: صاحب المشروع بس. بتبعت إشعار حقيقي وترجع
+       رد خدمة الدفع زي ما هو، عشان نعرف الإشعار وصل ولا اتقبل ولا اترفض */
+    const pt = p.match(/^\/api\/captains\/([^/]+)\/push-test$/);
+    if (pt && req.method === 'POST') {
+      const b = await body(req);
+      if (!adminOk(req, url, b)) return json(res, 401, { error: 'مش مصرح' });
+      const cap = db.captains[pt[1]];
+      if (!cap) return json(res, 404, { error: 'مفيش كابتن بالرقم ده' });
+      const subs = Array.isArray(cap.push) ? [...cap.push] : [];
+      if (!subs.length) return json(res, 400, { error: 'الكابتن معندوش اشتراك إشعارات محفوظ' });
+      ensureVapid();
+      const payload = JSON.stringify({
+        title: 'طق طق',
+        body: 'دي تجربة إشعارات — لو وصلتك يبقى الإشعارات شغالة.',
+        tag: 'tt-test-' + Date.now(),
+        url: '/?captain=1',
+      });
+      const results = [];
+      for (const sub of subs) {
+        try {
+          const r = await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, payload, { TTL: 300, urgency: 'high' });
+          results.push({ ok: true, status: (r && r.statusCode) || 201, host: (function () { try { return new URL(sub.endpoint).host; } catch (e) { return ''; } })() });
+        } catch (e) {
+          const code = Number(e && e.statusCode) || 0;
+          results.push({ ok: false, status: code, host: (function () { try { return new URL(sub.endpoint).host; } catch (er) { return ''; } })(), error: String((e && e.body) || (e && e.message) || e).slice(0, 300) });
+          if (code === 404 || code === 410) dropPushSub(cap, sub.endpoint);
+        }
+      }
+      return json(res, 200, { captain: cap.id, subs: subs.length, results });
+    }
+
     if (p === '/api/captains' && req.method === 'GET') {
       const all = Object.values(db.captains);
       if (adminOk(req, url)) {
@@ -1067,6 +1098,11 @@ const server = http.createServer(async (req, res) => {
           rating: c.rating, status: c.status || 'approved', docType: c.docType || 'license', motor: c.motor || '', chassis: c.chassis || '',
           hasId: !!(c.hasIdPhoto || c.idPhoto), hasPlate: !!(c.hasPlatePhoto || c.platePhoto), hasInvoice: !!c.hasInvoicePhoto,
           createdAt: c.createdAt, self: !!c.ownerAdminId,
+          /* اشتراكات الإشعارات: عددها والجهاز اللي جاية منه، من غير اللينك نفسه
+             (اللينك مفتاح، مش بيتعرض لحد) */
+          pushSubs: Array.isArray(c.push) ? c.push.length : 0,
+          pushHost: (function () { try { return (Array.isArray(c.push) && c.push[0] && new URL(c.push[0].endpoint).host) || ''; } catch (e) { return ''; } })(),
+          pushAt: (Array.isArray(c.push) && c.push.length && c.push[c.push.length - 1].at) || '',
         })).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
         return json(res, 200, { captains: list });
       }
