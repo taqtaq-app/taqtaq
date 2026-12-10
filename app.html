@@ -3159,6 +3159,11 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         '</div>' + bnav('menu') + menuSheet() + '</div>';
     }
     var t = B.totals;
+    var daysRows = (B.days || []).slice().reverse().map(function (d) {
+      var lbl = d.day === C.todayKey() ? 'النهاردة' : d.day;
+      return '<div class="lrow"><div class="main"><div class="t">' + lbl + '</div>' +
+        '<div class="s">' + (d.created || 0) + ' طلب اتفتح · ' + (d.done || 0) + ' خلص · ' + (d.cancelled || 0) + ' اتلغى</div></div></div>';
+    }).join('') || '<div class="empty">مفيش بيانات لآخر ٧ أيام.</div>';
     var rows = (B.captains || []).map(function (c) {
       return '<div class="lrow"><div class="main"><div class="t">' + c.name + '</div>' +
         '<div class="s">' + c.all.done + ' مشوار مكتمل · ' + c.all.missed + ' طلب محدش قبله · ' + c.all.cancelled + ' ملغي</div></div>' +
@@ -3174,6 +3179,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<div class="stat"><div class="k">كباتن مستنيين موافقة</div><div class="v">' + B.pendingCaptains + '</div></div>' +
       '</div>' +
       '<div class="note">أرقام السيرفر الحقيقية. الكاش اللي الكابتن قبضه إيده من الراكب، والتطبيق مش بيمسك فلوس. الشهر: ' + C.moneyShort(t.month.cash) + ' · الأسبوع: ' + C.moneyShort(t.week.cash) + '</div>' +
+      '<div class="h2">آخر ٧ أيام</div>' + daysRows +
       '<div class="h2">كل كابتن لوحده</div>' + rows +
       '</div>' + bnav('menu') + menuSheet() + '</div>';
   }
@@ -3750,6 +3756,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (!r) return '<div class="scr">' + topbar('طلبك') +
       '<div style="padding:16px"><div class="empty">مفيش طلب مفتوح دلوقتي.</div>' +
       '<button class="btn ghost sm mt12" data-act="station">ارجع للموقف</button></div></div>';
+    var isDone = (r.status === 'completed' || r.status === 'cancelled');
     var order = ['pending', 'accepted', 'arrived', 'started', 'completed'];
     var stKey = r.status === 'requested' ? 'pending' : r.status;
     var idx = order.indexOf(stKey);
@@ -3764,6 +3771,11 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         '<div class="tk-row"><span class="tk-k">إلى</span><span class="tk-v">' + r.to + '<i>' + r.corridorName + '</i></span></div>' +
       '</div>' +
       '<div class="priceline"><span class="pl">الأجرة</span><span class="pv' + (r.fare == null ? ' pending' : '') + '">' + fareTxt(r.fare) + '</span></div>' +
+      (r.status === 'completed'
+        ? '<div class="note mt8" style="font-weight:800;border-right:4px solid #0E6B63">المشوار خلص. ' +
+          (r.fare == null || r.fareMode === 'agree' ? 'الأجرة بالاتفاق مع الكابتن.' : 'دفعت ' + C.moneyShort(r.fare) + ' ج.م كاش للكابتن.') +
+          '<br><span style="font-weight:600">المشوار اتسجل في «مشاويري».</span></div>'
+        : (r.status === 'cancelled' ? '<div class="note mt8">الطلب اتلغى، ومش هيتحسب عليك حاجة.</div>' : '')) +
       (capName
         ? '<div class="capcard mt8"><div class="cc-top"><span class="cc-n">' + capName + '</span>' +
           (r.captain && r.captain.plate ? '<span class="cc-pl">تكتك ' + r.captain.plate + '</span>' : '') + '</div>' +
@@ -3773,17 +3785,19 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         : (r.status === 'requested' && r.online === 0
           ? '<div class="note mt8" style="font-weight:800">مفيش كابتن على الخط دلوقتي. طلبك متسجل، وأول ما كابتن يفتح شاشة الكابتن على الخط ده هيشوفه على طول.</div>'
           : '<div class="stnfoot">طلبك رايح لكباتن الخط. أول ما حد يقبله، اسمه ورقم تكتكه ووقت وصوله هيظهروا هنا.</div>')) +
-      '<div class="steps">' + steps + '</div>' +
-      (API.on
+      (isDone ? '' : '<div class="steps">' + steps + '</div>') +
+      (isDone ? '' : (API.on
         ? '<div class="stnfoot">الطلب ده عند السيرفر، والكابتن بيشوفه على خطه. كل تغيير في الحالة بيظهر هنا لوحده.</div>'
-        : '<div class="stnfoot">الشاشة دي على الجهاز ده. نسخة التليفونين اللي بتتكلم مع بعض (طلب، قبول، حالة) موجودة في السيرفر — شريحة أولى.</div>') +
+        : '<div class="stnfoot">الشاشة دي على الجهاز ده. نسخة التليفونين اللي بتتكلم مع بعض (طلب، قبول، حالة) موجودة في السيرفر — شريحة أولى.</div>')) +
       (['requested', 'pending', 'accepted', 'arrived'].indexOf(r.status) >= 0
         ? (S.cancelAsk
           ? '<div class="row2 mt8"><button class="btn danger" data-act="cancelYes">أيوة، الغي الطلب</button>' +
             '<button class="btn ghost" data-act="cancelNo">لأ، كمّل</button></div>'
           : '<button class="btn ghost danger mt8" data-act="cancelAsk">إلغاء الطلب</button>')
         : '') +
-      '<button class="btn ghost sm mt8" data-act="station">ارجع للموقف</button>' +
+      (isDone
+        ? '<button class="btn accent mt8" data-act="station">ارجع للموقف</button>'
+        : '<button class="btn ghost sm mt8" data-act="station">ارجع للموقف</button>') +
       '</div></div>';
   }
 

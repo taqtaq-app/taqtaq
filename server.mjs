@@ -777,8 +777,33 @@ const server = http.createServer(async (req, res) => {
         const mine = all.filter((r) => r.captainId === c.id);
         perCap[c.id] = { id: c.id, name: c.name, status: c.status || 'approved', ...captainSummary(mine, c.id, all) };
       }
+      /* آخر ٧ أيام: كام طلب اتفتح، وكام خلص، وكام اتلغى. قراءة بس من نفس المشاوير */
+      const dayOf = (ts) => {
+        const t = Date.parse(ts || 0) || 0;
+        if (!t) return { start: 0, key: '' };
+        const start = cairoStartOfDay(new Date(t));
+        const k = new Date(start + cairoOffsetMs(new Date(start)));
+        return { start, key: k.toISOString().slice(0, 10) };
+      };
+      const days = [];
+      const t0 = cairoStartOfDay(new Date());
+      for (let i = 6; i >= 0; i--) {
+        const start = cairoStartOfDay(new Date(t0 - i * 86400000));
+        const k = new Date(start + cairoOffsetMs(new Date(start)));
+        const b = { day: k.toISOString().slice(0, 10), start: new Date(start).toISOString(), created: 0, done: 0, cancelled: 0 };
+        for (const r of all) {
+          if (dayOf(r.createdAt).start === start) b.created++;
+          const e = dayOf(r.endedAt || r.updatedAt || r.createdAt).start;
+          if (e === start) {
+            if (r.status === 'completed') b.done++;
+            else if (r.status === 'cancelled') b.cancelled++;
+          }
+        }
+        days.push(b);
+      }
       return json(res, 200, {
         at: now(),
+        days,
         totals: captainSummary(all, '__none__', all),
         captains: Object.values(perCap).sort((a, b) => b.all.cash - a.all.cash),
         subs: Object.keys(db.subs).length,
