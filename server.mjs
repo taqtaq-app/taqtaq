@@ -46,7 +46,7 @@ function normalize(doc) {
 }
 function load() {
   try { db = normalize(JSON.parse(fs.readFileSync(DB_FILE, 'utf8'))); }
-  catch { db = empty(); }
+  catch { db = normalize(empty()); }   /* مستند جديد: لازم يعدي على normalize زي أي مستند */
 }
 async function initStore() {
   if (!DATABASE_URL) { load(); await migratePhotos(); console.log('store: file ' + DB_FILE); return; }
@@ -767,6 +767,7 @@ const server = http.createServer(async (req, res) => {
           perks: (Array.isArray(x.perks) ? x.perks : []).slice(0, 6).map((y) => String(y || '').slice(0, 120)),
         })),
       }));
+      if (!db.settings || typeof db.settings !== 'object') db.settings = {};
       db.settings.plans = clean;
       db.settings.plansUpdatedAt = now();
       db.settings.plansUpdatedBy = me.name;
