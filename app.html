@@ -780,6 +780,10 @@ body{
   font-weight:800;line-height:1;cursor:pointer;color:#17211F}
 .stepper .v{min-width:74px;text-align:center;font-weight:900;font-size:16px}
 
+/* عداد العرض على الرئيسية، وعلامة الموقف اللي سعره ناقص */
+.offerpill{display:inline-block;margin:10px 0 0;padding:7px 14px;border-radius:999px;background:#0f5c4a;color:#fff;font-weight:800;font-size:14px}
+.offerpill.done{background:#efe7d6;color:#7a6a4f;border:1px solid #e0d5bf}
+.faremiss{color:#b3261e;font-weight:800}
 /* fare lines */
 .lines{margin:8px 0 4px}
 .line{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:5px 0;color:#4b5158}
@@ -1885,8 +1889,12 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         road: '', fare: null,
         /* أسعار الخط الوسطاني من صاحب المشروع: 10 لكل موقف أبعد. الربعمائه 10 … الطابية 100
            الخمسة الأخيرة (زقيلح … الطابية) قالهم هو بالصوت وأكد الإملاء. */
-        fares: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100],
-        stops: ['الربعمائه', 'شبل', 'القصر الأخضر', 'حوض 6', 'الأربع عزب', 'زقيلح', 'البنك', 'الثلاجة', 'المزرعة', 'الطابية']
+        stops: [
+          { name: 'الربعمائه', fare: 10 }, { name: 'شبل', fare: 20 }, { name: 'القصر الأخضر', fare: 30 },
+          { name: 'حوض 6', fare: 40 }, { name: 'الأربع عزب', fare: 50 }, { name: 'زقيلح', fare: 60 },
+          { name: 'البنك', fare: 70 }, { name: 'الثلاجة', fare: 80 }, { name: 'المزرعة', fare: 90 },
+          { name: 'الطابية', fare: 100 }
+        ]
       },
       {
         id: 'south', name: 'جنوب اسكندرية',
@@ -1895,8 +1903,12 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         /* نفس السلّم: 10 لكل موقف أبعد. عزبة المكنة 10 … العوايد 100
            المراغي رجع في القايمة تاني بأمره، والأسماء الخمسة الأخيرة
            مكتوبة بالحرف زي ما بعتها. */
-        fares: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100],
-        stops: ['عزبة المكنة', 'نيبار', 'خورشيد', 'الرحمة', 'نخل', 'الزوايده', 'المراغي', 'العجاري', 'المهاجرين', 'العوايد']
+        stops: [
+          { name: 'عزبة المكنة', fare: 10 }, { name: 'نيبار', fare: 20 }, { name: 'خورشيد', fare: 30 },
+          { name: 'الرحمة', fare: 40 }, { name: 'نخل', fare: 50 }, { name: 'الزوايده', fare: 60 },
+          { name: 'المراغي', fare: 70 }, { name: 'العجاري', fare: 80 }, { name: 'المهاجرين', fare: 90 },
+          { name: 'العوايد', fare: 100 }
+        ]
       },
       {
         id: 'kafr', name: 'كفر الدوار',
@@ -1905,8 +1917,12 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         /* نفس السلّم: 10 لكل موقف أبعد. عزبة الخضرة 10 … كفر الدوار (العكريشة) 100
            بيضا البلد موقف تاني غير البيضا — الاتنين موجودين زي ما كتبهم.
            الخمسة الأخيرة مكتوبة بالحرف زي ما بعتها. */
-        fares: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100],
-        stops: ['عزبة الخضرة', 'البيضا', 'الحرير', 'بيضا البلد', 'أنطونيادس', 'اسطوفان', 'السناهره', 'كفر الدوار (الحدائق)', 'كفر الدوار (ش المحكمه)', 'كفر الدوار (العكريشة)']
+        stops: [
+          { name: 'عزبة الخضرة', fare: 10 }, { name: 'البيضا', fare: 20 }, { name: 'الحرير', fare: 30 },
+          { name: 'بيضا البلد', fare: 40 }, { name: 'أنطونيادس', fare: 50 }, { name: 'اسطوفان', fare: 60 },
+          { name: 'السناهره', fare: 70 }, { name: 'كفر الدوار (الحدائق)', fare: 80 },
+          { name: 'كفر الدوار (ش المحكمه)', fare: 90 }, { name: 'كفر الدوار (العكريشة)', fare: 100 }
+        ]
       }
     ]
   };
@@ -3485,10 +3501,54 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     for (var i = 0; i < rs.length; i++) if (rs[i].id === id) return rs[i];
     return null;
   }
-  function fareTxt(f) { return (f == null) ? 'لسه' : C.moneyShort(f); }
+  function fareTxt(f) {
+    /* موقف من غير سعر مش بيورث سعر جاره ومش بيعدي بهدوء: بيبان أحمر */
+    return (f == null) ? '<span class="faremiss">سعر ناقص</span>' : C.moneyShort(f);
+  }
+  /* كل موقف شايل سعره معاه. الترتيب مش بيدي سعر، ولو موقف ناقص سعره بيرجع null
+     وبيتقال عليه في الشاشة وفي الكونسول، مش بياخد سعر اللي قبله ولا بعده. */
+  function stopObj(c, i) { return (c && c.stops && c.stops[i]) ? c.stops[i] : null; }
+  function stopName(c, i) { var s = stopObj(c, i); return s ? String(s.name || '') : ''; }
   function stopFare(c, i) {
-    if (c && c.fares && c.fares[i] != null) return c.fares[i];
-    return null;
+    var s = stopObj(c, i);
+    if (!s) return null;
+    var f = s.fare;
+    return (typeof f === 'number' && isFinite(f) && f > 0) ? f : null;
+  }
+  /* عرض محدود: رقم واحد بس، بيتقري مرة واحدة وقت التحميل.
+     مفيش رقم = مفيش حاجة بتظهر. صفر = «العرض خلص». أي فشل = مفيش حاجة بتظهر،
+     عشان مفيش رقم قديم ولا مخمّن يظهر لراكب. */
+  function offerPill() {
+    var n = S.offerLeft;
+    if (typeof n !== 'number' || !isFinite(n)) return '';
+    n = Math.floor(n);
+    if (n <= 0) return '<div class="offerpill done">العرض خلص</div>';
+    return '<div class="offerpill">فاضل ' + n + ' مشوار من العرض</div>';
+  }
+  function offerLoad() {
+    if (!API.on) return;
+    apiGet('/api/promo').then(function (j) {
+      var v = j && j.left;
+      S.offerLeft = (typeof v === 'number' && isFinite(v) && v >= 0) ? Math.floor(v) : null;
+      render();
+    }).catch(function () { S.offerLeft = null; });
+  }
+  /* فحص بيانات المواقف: أي موقف من غير اسم أو سعر بيتسجل ويتقال في الكونسول
+     وقت التحميل، عشان الغلط يبان قبل ما راكب يشوفه */
+  function lineAudit() {
+    var bad = [];
+    var L = (typeof C !== 'undefined' && C && C.LINE) ? C.LINE : null;
+    ((L && L.corridors) || []).forEach(function (c) {
+      (c.stops || []).forEach(function (s, i) {
+        var n = s && String(s.name || '').trim();
+        var f = s && s.fare;
+        if (!n) bad.push(c.id + ' موقف رقم ' + (i + 1) + ': مفيش اسم');
+        if (!(typeof f === 'number' && isFinite(f) && f > 0)) bad.push(c.id + ' «' + (n || '#' + (i + 1)) + '»: مفيش سعر');
+      });
+      if (!c.stops || !c.stops.length) bad.push(c.id + ': مفيش مواقف');
+    });
+    if (bad.length) console.error('[طق طق] بيانات المواقف ناقصة — ' + bad.join(' | '));
+    return bad;
   }
   var LSTAT = { pending: 'في الموقف', accepted: 'كابتن قبل', arrived: 'الكابتن وصل', started: 'ماشي', completed: 'وصلت', declined: 'اترفض', expired: 'انتهى' };
 
@@ -3513,7 +3573,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var L = C.LINE;
     if (Date.now() - (S.availAt || 0) > 15000) setTimeout(availLoad, 0);
     var cards = L.corridors.map(function (c) {
-      var from = (c.fares && c.fares.length) ? c.fares[0] : null;
+      var from = stopFare(c, 0);
       return '<button class="corr" data-act="lnCorr" data-v="' + c.id + '">' +
         '<span><span class="cn">' + c.name + '</span><span class="cs">' + c.sub + '</span>' + avLine(c.id) + '</span>' +
         '<span class="cm">' + (from != null ? '<i class="pr">من ' + C.moneyShort(from) + '</i>' : '') +
@@ -3532,6 +3592,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         (S.suggPending ? '<button class="sugg-badge" data-act="openAdmin"><b>' + S.suggPending + '</b> اقتراح مستني مراجعتك</button>' : '') +
       '</div>' +
       '<div class="sheet grow"><div class="grab"></div>' +
+      offerPill() +
       '<div class="h1">رايح فين؟</div>' +
       '<div class="muted mb8">اختار الاتجاه، وبعدها الموقف اللي بتنزل عنده. الأجرة بتظهر قبل ما تأكد.</div>' +
       (cur ? '<button class="curreq" data-act="lnWait"><b>' + cur.to + '</b><span>' + (LSTAT[cur.status] || cur.status) + '</span></button>' : '') +
@@ -3550,13 +3611,13 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var rows = c.stops.map(function (s, i) {
       return '<button class="stoprow" data-act="lnStop" data-v="' + i + '">' +
         '<span class="si">' + (i + 1) + '</span>' +
-        '<span class="sn">' + s + '</span>' +
+        '<span class="sn">' + s.name + '</span>' +
         '<span class="sf">' + fareTxt(stopFare(c, i)) + '</span></button>';
     }).join('');
     return '<div class="scr">' + topbar(c.name) +
       '<div style="flex:1;overflow-y:auto;padding:14px 14px 20px">' +
       '<div class="corrhead"><div class="ch1">' + C.LINE.station + ' ← ' + c.name + '</div>' +
-      '<div class="muted">' + (c.road ? 'على ' + c.road + ' · ' : '') + 'المواقف: ' + c.stops.join(' · ') + '</div></div>' +
+      '<div class="muted">' + (c.road ? 'على ' + c.road + ' · ' : '') + 'المواقف: ' + c.stops.map(function (x) { return x.name; }).join(' · ') + '</div></div>' +
       '<div class="h2 mt12">بتنزل فين؟</div>' + rows +
       '<button class="btn ghost sm mt12" data-act="station">رجّع للاتجاهات</button>' +
       '</div></div>';
@@ -3564,7 +3625,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
 
   function lineConfirm() {
     var c = corrOf(S.line && S.line.corridor) || C.LINE.corridors[0];
-    var stop = c.stops[(S.line && S.line.stop) || 0] || '';
+    var stop = stopName(c, (S.line && S.line.stop) || 0);
     var pf = stopFare(c, (S.line && S.line.stop) || 0);
     var avN = S.avail ? S.avail[c.id] : null;
     if (Date.now() - (S.availAt || 0) > 15000) setTimeout(availLoad, 0);
@@ -3662,6 +3723,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         API.on = !!(j && j.ok); API.checked = true;
         hydrateSettings();
         ownLoad();
+        offerLoad();
         restoreRiderRide();
         render();
         /* كابتن فتح الشاشة على طول (من الكود أو بعد تحديث الصفحة): لازم يتوصل
@@ -4854,7 +4916,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     g.loading = true; g.adminErr = '';
     render();
     var t = encodeURIComponent(g.token || '');
-    Promise.all([apiGet('/api/suggestions?token=' + t), apiGet('/api/lines'), apiGet('/api/captains?token=' + t), apiGet('/api/admin/me?token=' + t).catch(function () { return {}; }), apiGet('/api/delete-requests?token=' + t).catch(function () { return {}; })]).then(function (res) {
+    Promise.all([apiGet('/api/suggestions?token=' + t), apiGet('/api/lines'), apiGet('/api/captains?token=' + t), apiGet('/api/admin/me?token=' + t).catch(function () { return {}; }), apiGet('/api/delete-requests?token=' + t).catch(function () { return {}; }), apiGet('/api/promo').catch(function () { return {}; })]).then(function (res) {
       g.who = (res[3] && res[3].admin && res[3].admin.name) || g.who || '';
       g.roleLabel = (res[3] && res[3].roleLabel) || '';
       g.canManageAdmins = !!(res[3] && res[3].canManageAdmins);
@@ -4862,6 +4924,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       g.lines = res[1].lines || [];
       g.caps = res[2].captains || [];
       g.delreqs = (res[4] && res[4].requests) || [];
+      g.offer = (res[5] && typeof res[5].left === 'number') ? res[5].left : null;
       var pend = (g.caps || []).filter(function (c) { return c.status === 'pending'; });
       g.photos = {};
       return Promise.all(pend.map(function (c) {
@@ -5013,6 +5076,12 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     return '<div class="scr">' + topbar('لوحة المراجعة') +
       '<div class="body" style="flex:1;overflow-y:auto;padding:16px">' +
       '<div class="note mt8">داخل باسم: <b>' + sgEsc(g.who || '—') + '</b>' + (g.roleLabel ? ' · ' + sgEsc(g.roleLabel) : '') + '</div>' +
+      '<div class="note mt8"><b>عداد العرض</b>' +
+        '<div class="muted">اكتب عدد المشاوير الباقية في العرض. فاضي = مفيش عرض ومفيش حاجة بتظهر في الرئيسية. صفر = «العرض خلص».</div>' +
+        '<input class="in mt8" type="number" min="0" step="1" inputmode="numeric" placeholder="مثال: 50" data-field="g:offer" value="' + (g.offer == null ? '' : sgEsc(String(g.offer))) + '">' +
+        '<button class="btn sm mt8" data-act="adminOfferSave">' + (g.offerBusy ? 'بيحفظ…' : 'احفظ العداد') + '</button>' +
+        (g.offerMsg ? '<div class="tiny mt8">' + sgEsc(g.offerMsg) + '</div>' : '') +
+      '</div>' +
       (g.canManageAdmins ? adminAddBlock(g) : '') +
       (function () {
         var rq = g.delreqs || [];
@@ -5090,7 +5159,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       if (nmChk.length < 2) { showToast('اكتب اسمك الأول'); return; }
       if (phChk.length < 9) { showToast('اكتب رقم موبايلك صح'); return; }
       var ac = corrOf(S.line && S.line.corridor) || C.LINE.corridors[0];
-      var astop = ac.stops[(S.line && S.line.stop) || 0];
+      var astop = stopName(ac, (S.line && S.line.stop) || 0);
       var aprof = store.profile || {};
       apiPost('/api/rides', {
         from: C.LINE.station, to: astop, corridor: ac.id, stop: astop,
@@ -5118,6 +5187,21 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       return;
     }
     if (act === 'adminLoad') { adminLoad(); return; }
+    if (act === 'adminOfferSave') {
+      var go2 = sgState();
+      if (go2.offerBusy) return;
+      go2.offerBusy = true; go2.offerMsg = ''; render();
+      apiPost('/api/admin/promo', { token: go2.token, left: (go2.offer === '' || go2.offer == null) ? '' : go2.offer })
+        .then(function (j) {
+          go2.offerBusy = false;
+          go2.offer = (j && typeof j.left === 'number') ? j.left : null;
+          go2.offerMsg = (j && typeof j.left === 'number') ? 'اتحفظ: فاضل ' + j.left + ' مشوار' : 'اتحفظ: مفيش عرض';
+          S.offerLeft = (j && typeof j.left === 'number') ? j.left : null;
+          render();
+        })
+        .catch(function (e) { go2.offerBusy = false; go2.offerMsg = 'مقدرتش أحفظ: ' + e.message; render(); });
+      return;
+    }
     if (act === 'adminLegacyOn') { S.sugg.legacy = true; S.sugg.adminErr = ''; render(); return; }
     if (act === 'adminLegacyOff') { S.sugg.legacy = false; S.sugg.adminErr = ''; render(); return; }
     if (act === 'adminLogin') { adminLogin(); return; }
@@ -5252,7 +5336,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     }
     if (act === 'lnAsk') {
       var lc = corrOf(S.line && S.line.corridor) || C.LINE.corridors[0];
-      var lstop = lc.stops[(S.line && S.line.stop) || 0];
+      var lstop = stopName(lc, (S.line && S.line.stop) || 0);
       var req = {
         id: 'ln-' + Date.now(),
         line: true, corridor: lc.id, corridorName: lc.name,
@@ -5634,6 +5718,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     }
     if (f.indexOf('cap:') === 0) { S.capS.reg[f.slice(4)] = el.value; S.capS.err = ''; capRegBarSync(); return; }
     if (f.indexOf('own:') === 0) { S.own.form[f.slice(4)] = el.value; return; }
+    if (f === 'g:offer') { sgState().offer = el.value === '' ? null : el.value; sgState().offerMsg = ''; return; }
     if (f.indexOf('sg:') === 0) { sgState()[f.slice(3)] = el.value; return; }
 
     if (f === 'pName') {
@@ -5814,6 +5899,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     render();
     (function(){ var b=document.getElementById('boot'); if(b&&b.parentNode) b.parentNode.removeChild(b); })();
     apiProbe();
+    try { lineAudit(); } catch (e) { console.error('[طق طق] فحص المواقف وقع: ' + e.message); }
+    try { window.__TT.lineAudit = lineAudit; } catch (e) { }
     /* الـ service worker بيتسجل على طول، بس إذن الإشعارات مش بيتطلب غير لما الكابتن يدوس بنفسه */
     try { if (navigator.serviceWorker && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(function () { }); } catch (e) { }
     var pushRide = (location.search.match(/[?&]ride=([^&]+)/) || [])[1];

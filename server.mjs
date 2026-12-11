@@ -806,6 +806,28 @@ const server = http.createServer(async (req, res) => {
   try {
     /* build = الكوميت اللي شغال دلوقتي. Render بيحطه لوحده، وبنستخدمه عشان
        نتأكد إن النسخة الجديدة بقت لايف فعلًا مش النسخة القديمة */
+    /* عداد العرض: رقم واحد في الإعدادات، بيتقري من غير تسجيل دخول، وبيتكتب
+       من لوحة المراجعة بس. مفيش رقم = null، يعني مفيش حاجة تظهر في الرئيسية. */
+    if (p === '/api/promo' && req.method === 'GET') {
+      const v = db.settings && db.settings.offerLeft;
+      return json(res, 200, { left: (typeof v === 'number' && isFinite(v) && v >= 0) ? Math.floor(v) : null });
+    }
+    if (p === '/api/admin/promo' && req.method === 'POST') {
+      const b = await body(req);
+      if (!adminOk(req, url, b)) return json(res, 401, { error: 'مش مصرح' });
+      const raw = b && b.left;
+      db.settings = db.settings || {};
+      if (raw === '' || raw == null) {
+        delete db.settings.offerLeft;
+      } else {
+        const n = Number(raw);
+        if (!isFinite(n) || n < 0) return json(res, 400, { error: 'اكتب رقم صحيح أو سيب الخانة فاضية' });
+        db.settings.offerLeft = Math.floor(n);
+      }
+      save(); await flush();
+      const v = db.settings.offerLeft;
+      return json(res, 200, { ok: true, left: (typeof v === 'number') ? v : null });
+    }
     if (p === '/api/health') return json(res, 200, { ok: true, at: now(), store: pool ? 'postgres' : 'file', rides: Object.keys(db.rides).length, captains: Object.keys(db.captains).length, build: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7) || 'dev' });
 
     /* عدد الكباتن المستنيين موافقة: رقم بس، من غير أي اسم أو رقم أو صورة.
