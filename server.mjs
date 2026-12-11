@@ -287,13 +287,12 @@ function publicRide(r) {
           name: db.captains[r.captainId].name,
           plate: db.captains[r.captainId].plate,
           rating: db.captains[r.captainId].rating,
-          phone: db.captains[r.captainId].phone || '',
         }
       : null,
     /* عدد الكباتن المتوصلين على الخط دلوقتي */
     online: onlineCaptains(r.corridor),
-    /* رقم الراكب بيتبعت بس بعد ما الكابتن يقبل المشوار */
-    riderPhone: r.captainId ? (r.riderPhone || '') : '',
+    /* مفيش أرقام تليفون بتطلع للطرف التاني: الراكب والكابتن بيتكلموا جوّه التطبيق */
+    chatOpen: liveOn(r),
     etaMin: r.etaMin || null,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
@@ -315,6 +314,33 @@ function applyCapLoc(ride, b) {
     // مسافة مستحيلة = قراية GPS غلط، منعرضش رقم وهمي
     if (isFinite(km) && km <= 60) ride.etaMin = Math.max(2, Math.round((km / 18) * 60 + 1));
   }
+}
+
+
+/* ---------- كلام المشوار وموقع الكابتن ----------
+   الاتنين عايشين جوه سجل المشوار نفسه: مفيش جدول جديد ومفيش نسخة تانية
+   على السيرفر. وأول ما المشوار يخلص بيتمسحوا من السجل، وبيفضل عدد الرسايل
+   كرقم في سجل المشوار وبس. */
+const LIVE_STATES = ['accepted', 'arrived', 'started'];
+const CHAT_MAX = 300;
+const CHAT_KEEP = 120;
+function liveOn(ride) { return !!ride && LIVE_STATES.includes(ride.status); }
+function liveWho(ride, req, url, b) {
+  const t = String((b && b.token) || (url && url.searchParams.get('token')) || req.headers['x-captain-token'] || '');
+  if (t && ride.riderToken && same(t, ride.riderToken)) return 'rider';
+  if (t) {
+    const cap = Object.values(db.captains).find((x) => x.token && x.token === t);
+    if (cap && ride.captainId === cap.id) return 'captain';
+  }
+  const lc = linkedCaptain(adminFromBody(req, url, b));
+  if (lc && ride.captainId === lc.id) return 'captain';
+  return '';
+}
+function liveClear(ride) {
+  if (!ride) return;
+  if (Array.isArray(ride.chat) && ride.chat.length) ride.chatCount = ride.chat.length;
+  delete ride.chat;
+  delete ride.capPos;
 }
 
 /* ---------------- اقتراحات الخطوط ---------------- */
@@ -763,7 +789,7 @@ function setStatus(ride, status, by, captainId) {
   ride.status = status;
   ride.updatedAt = now();
   if (status === 'accepted') ride.acceptedAt = now();
-  if (['completed', 'cancelled', 'expired'].includes(status)) ride.endedAt = now();
+  if (['completed', 'cancelled', 'expired'].includes(status)) { ride.endedAt = now(); liveClear(ride); }
   ride.history.push({ status, at: now(), by });
   save();
   const pub = publicRide(ride);
@@ -1326,6 +1352,56 @@ const server = http.createServer(async (req, res) => {
       cap.reason = String(b.reason || '');
       await flush();
       return json(res, 200, { captain: { id: cap.id, name: cap.name, status: cap.status } });
+    }
+
+
+    /* ---- كلام المشوار وموقع الكابتن: للراكب والكابتن بتاع نفس المشوار بس ---- */
+    const lm = p.match(/^\/api\/rides\/([^/]+)\/(chat|loc)$/);
+    if (lm) {
+      const ride = db.rides[lm[1]];
+      if (!ride) return json(res, 404, { error: 'مفيش مشوار بالرقم ده' });
+      const b = req.method === 'POST' ? await body(req) : {};
+      const who = liveWho(ride, req, url, b);
+      if (!who) return json(res, 403, { error: 'مش مصرح' });
+
+      if (lm[2] === 'chat') {
+        if (req.method === 'GET') {
+          if (!liveOn(ride)) return json(res, 200, { active: false, messages: [], at: now() });
+          return json(res, 200, { active: true, messages: ride.chat || [], at: now() });
+        }
+        if (req.method !== 'POST') return json(res, 405, { error: 'مش مسموح' });
+        if (!liveOn(ride)) return json(res, 409, { error: 'المشوار خلص، والكلام بيتمسح معاه' });
+        const text = String(b.text || '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX);
+        if (!text) return json(res, 400, { error: 'اكتب رسالة' });
+        ride.chat = Array.isArray(ride.chat) ? ride.chat : [];
+        const last = ride.chat[ride.chat.length - 1];
+        if (last && last.by === who && Date.now() - Date.parse(last.at) < 700) return json(res, 429, { error: 'استنى لحظة' });
+        if (ride.chat.length >= CHAT_KEEP) ride.chat.splice(0, ride.chat.length - CHAT_KEEP + 1);
+        const msg = { id: 'msg-' + crypto.randomBytes(4).toString('hex'), by: who, text, at: now() };
+        ride.chat.push(msg);
+        await flush();
+        broadcast('chat.msg', { rideId: ride.id, msg }, (c) =>
+          (c.role === 'rider' && c.rideId === ride.id) || (c.role === 'captain' && c.captainId === ride.captainId));
+        return json(res, 201, { msg, messages: ride.chat });
+      }
+
+      /* الموقع: الكابتن بيبعته، والراكب بيقراه. بيتقبل والمشوار شغال بس */
+      if (!liveOn(ride)) return json(res, 200, { active: false });
+      if (req.method === 'POST') {
+        if (who !== 'captain') return json(res, 403, { error: 'الكابتن هو اللي بيبعت الموقع' });
+        const lat = Number(b.lat), lon = Number(b.lon);
+        if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180 || (lat === 0 && lon === 0)) {
+          return json(res, 400, { error: 'إحداثيات مش صح' });
+        }
+        /* تليفون بيبعت كتير؟ بناخد أول قراية كل ثانيتين وبس، عشان الكتابة على الداتابيز تفضل خفيفة */
+        if (ride.capPos && Date.now() - Date.parse(ride.capPos.at) < 2000) return json(res, 200, { ok: true, skipped: true });
+        ride.capPos = { lat, lon, at: now(), acc: isFinite(Number(b.acc)) ? Math.round(Number(b.acc)) : null };
+        await flush();
+        broadcast('ride.pos', { rideId: ride.id, pos: ride.capPos }, (c) =>
+          (c.role === 'rider' && c.rideId === ride.id) || (c.role === 'captain' && c.captainId === ride.captainId));
+        return json(res, 200, { ok: true, at: ride.capPos.at });
+      }
+      return json(res, 200, { active: true, pickup: ride.pickup || null, pos: ride.capPos || null, at: now() });
     }
 
     if (p === '/api/rides' && req.method === 'POST') {

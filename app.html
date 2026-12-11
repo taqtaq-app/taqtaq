@@ -1045,6 +1045,11 @@ body{
 .chatbox{max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:8px 0}
 .bub{max-width:80%;padding:8px 12px;border-radius:14px;background:#f1efe9;font-size:13px;align-self:flex-start}
 .bub.me{background:#111;color:#fff;align-self:flex-end}
+.bub .bt{display:block;font-size:10px;opacity:.55;margin-top:3px}
+.chatrow{display:flex;gap:8px;align-items:flex-end;margin-top:8px}
+.chatrow .cin{margin-top:0;flex:1 1 auto;height:44px;padding:10px 12px;font-size:14px}
+.livehint{font-size:11.5px;color:#6b6357;margin-top:6px;line-height:1.65}
+.mapwrap.stale .mk-cap{background:#9aa5a0;color:#fff}
 .wcard{background:#111;color:#fff;border-radius:18px;padding:18px}
 .wcard .wk{font-size:12px;opacity:.7}
 .wcard .wv{font-size:34px;font-weight:900;margin:4px 0}
@@ -3291,6 +3296,228 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<button class="btn ghost sm mt8" data-act="closeOvl">اقفل</button>';
   }
 
+
+  /* ---------- المشوار الشغال: كلام جوّه التطبيق وموقع الكابتن على الخريطة ----------
+     الكلام والموقع عايشين في سجل المشوار على السيرفر، وبيتمسحوا أول ما المشوار
+     يخلص. ولا الراكب ولا الكابتن بيشوف رقم تليفون التاني: بيتكلموا هنا. */
+  function tripRideId() {
+    if (S.srv && S.srv.rideId && S.srv.token) return { id: S.srv.rideId, token: S.srv.token, who: 'rider' };
+    if (S.capS && S.capS.mine && S.capS.token) return { id: S.capS.mine.id, token: S.capS.token, who: 'captain' };
+    if (S.own && S.own.mine && adminTok()) return { id: S.own.mine.id, adminToken: adminTok(), who: 'captain' };
+    return null;
+  }
+  function liveQs(t) {
+    return t.adminToken ? ('adminToken=' + encodeURIComponent(t.adminToken)) : ('token=' + encodeURIComponent(t.token));
+  }
+  function liveBody(t, extra) {
+    var o = extra || {};
+    if (t.adminToken) o.adminToken = t.adminToken; else o.token = t.token;
+    return o;
+  }
+
+  var chatTimer = null;
+  function chatPollStop() { if (chatTimer) { clearInterval(chatTimer); chatTimer = null; } }
+  function chatPollStart() {
+    chatPollStop();
+    chatTimer = setInterval(function () {
+      if (!(S.ovl && S.ovl.type === 'tripchat')) { chatPollStop(); return; }
+      chatLoad();
+    }, 3000);
+  }
+  function chatMsgsHtml() {
+    var c = S.chat || {};
+    var msgs = c.msgs || [];
+    if (!msgs.length) return '<div class="empty">مفيش رسايل. ابعت أول رسالة.</div>';
+    return msgs.map(function (m) {
+      var mine = (m.by === c.who);
+      var d = new Date(m.at);
+      var hh = d.getHours(), mm = d.getMinutes();
+      return '<div class="bub ' + (mine ? 'me' : '') + '">' + sgEsc(m.text) +
+        '<span class="bt">' + (hh < 10 ? '0' + hh : hh) + ':' + (mm < 10 ? '0' + mm : mm) + '</span></div>';
+    }).join('');
+  }
+  function chatPaint() {
+    var box = root && root.querySelector('#chatbox');
+    if (!box) return;
+    box.innerHTML = chatMsgsHtml();
+    box.scrollTop = box.scrollHeight;
+    var st = root.querySelector('#chatstate');
+    if (st) st.textContent = (S.chat && S.chat.active === false) ? 'المشوار خلص، والرسايل اتمسحت.' : '';
+    var er = root.querySelector('#chaterr');
+    if (er) er.textContent = (S.chat && S.chat.err) || '';
+  }
+  function chatLoad() {
+    var t = tripRideId(); if (!t) return;
+    var c = S.chat = S.chat || { who: t.who, msgs: [], unread: 0 };
+    return apiGet('/api/rides/' + encodeURIComponent(t.id) + '/chat?' + liveQs(t))
+      .then(function (j) {
+        c.active = !!j.active; c.msgs = j.messages || []; c.loaded = true; c.err = '';
+        if (!c.active) chatPollStop();
+        chatPaint();
+      }).catch(function (e) {
+        c.loaded = true; c.err = (e && e.message) || 'مش قادر أجيب الرسايل';
+        chatPaint();
+      });
+  }
+  function chatOpen() {
+    var t = tripRideId(); if (!t) return;
+    S.chat = { who: t.who, msgs: [], text: '', err: '', active: true, loaded: false, unread: 0 };
+    S.ovl = { type: 'tripchat' };
+    render();
+    chatLoad();
+    chatPollStart();
+  }
+  function chatSend() {
+    var t = tripRideId(); if (!t) return;
+    var c = S.chat = S.chat || {};
+    if (c.busy) return;
+    var box = root && root.querySelector('#chatText');
+    var text = String((box ? box.value : c.text) || '').replace(/\s+/g, ' ').trim();
+    if (!text) return;
+    c.busy = true; c.err = '';
+    apiPost('/api/rides/' + encodeURIComponent(t.id) + '/chat', liveBody(t, { text: text }))
+      .then(function (j) {
+        c.busy = false; c.text = ''; c.msgs = j.messages || c.msgs;
+        if (box) box.value = '';
+        chatPaint();
+      }).catch(function (e) {
+        c.busy = false; c.err = (e && e.message) || 'الرسالة مبعتتش';
+        chatPaint();
+      });
+  }
+  function chatIncoming() {
+    if (S.ovl && S.ovl.type === 'tripchat') { chatLoad(); return; }
+    var t = tripRideId();
+    S.chat = S.chat || { who: t ? t.who : '', msgs: [], unread: 0 };
+    S.chat.unread = (S.chat.unread || 0) + 1;
+    showToast(S.chat.who === 'rider' ? 'رسالة من الكابتن' : 'رسالة من الراكب');
+  }
+  function chatBtn(label) {
+    var n = (S.chat && S.chat.unread) ? ' · ' + S.chat.unread : '';
+    return '<button class="btn accent sm mt8" data-act="openChat">' + label + n + '</button>';
+  }
+  function tripChatSheet() {
+    var c = S.chat || {};
+    var t = tripRideId();
+    if (!t) return '<div class="h1">الكلام</div><div class="empty">مفيش مشوار شغال دلوقتي.</div>' +
+      '<button class="btn ghost sm mt8" data-act="closeOvl">اقفل</button>';
+    var other = c.who === 'rider' ? 'الكابتن' : 'الراكب';
+    var quick = c.who === 'rider'
+      ? ['أنا مستنيك', 'أنا عند البوابة', 'خمس دقايق وأكون تحت', 'استعجل لو سمحت']
+      : ['وصلت، أنا مستنيك', 'أنا في السكة', 'دقيقتين وأكون عندك', 'مش لاقي المكان'];
+    return '<div class="h1">' + (c.who === 'rider' ? 'ابعت للكابتن' : 'ابعت للراكب') + '</div>' +
+      '<div class="tiny">الكلام ده جوّه المشوار بس، وبيتشال أول ما المشوار يخلص. ولا إنت ولا ' + other + ' بتشوفوا رقم تليفون بعض.</div>' +
+      '<div class="chatbox" id="chatbox">' + (c.loaded === false ? '<div class="empty">بيحمّل…</div>' : chatMsgsHtml()) + '</div>' +
+      '<div class="tiny" id="chatstate" style="color:#b3261e"></div>' +
+      '<div class="tiny" id="chaterr" style="color:#b3261e">' + sgEsc(c.err || '') + '</div>' +
+      '<div class="quickchips">' + quick.map(function (q) {
+        return '<button class="qchip" data-act="chatQuick" data-v="' + q + '">' + q + '</button>';
+      }).join('') + '</div>' +
+      '<div class="chatrow"><input class="cin" id="chatText" data-field="chat:text" maxlength="300" placeholder="اكتب رسالة" value="' + sgEsc(c.text || '') + '">' +
+      '<button class="btn accent sm" style="width:auto;padding:0 16px" data-act="chatSend">ابعت</button></div>' +
+      '<button class="btn ghost sm mt8" data-act="closeOvl">اقفل</button>';
+  }
+
+  /* ---- موقع الكابتن: الراكب بيشوفه على الخريطة، وبيعرف آخر مرة وصل فيها ---- */
+  var liveTimer = null, liveWatch = null, liveSentAt = 0, liveSentLL = null, liveKey = '', liveWl = null;
+  function liveStopTick() { if (liveTimer) { clearInterval(liveTimer); liveTimer = null; } }
+  function liveAgeSec() {
+    var l = S.live || {};
+    if (!l.pos) return null;
+    return Math.max(0, Math.round((Date.now() + (l.skew || 0) - Date.parse(l.pos.at)) / 1000));
+  }
+  function liveAgeText() {
+    var age = liveAgeSec();
+    if (age == null) return 'لسه مفيش موقع من الكابتن';
+    if (age <= 5) return 'موقع الكابتن · اتحدّث دلوقتي';
+    if (age < 60) return 'آخر تحديث قبل ' + age + ' ثانية';
+    var m = Math.floor(age / 60);
+    return m === 1 ? 'الإشارة واقفة · آخر تحديث قبل دقيقة' : 'الإشارة واقفة · آخر تحديث قبل ' + m + ' دقايق';
+  }
+  function livePaint() {
+    var l = S.live; if (!l) return;
+    var el = root && root.querySelector('#liveage');
+    if (el) el.textContent = liveAgeText();
+    var w = root && root.querySelector('#livemap');
+    var age = liveAgeSec();
+    if (w) { if (age != null && age > 45) w.classList.add('stale'); else w.classList.remove('stale'); }
+    if (l.pos && window.__TT.map && l.paintedAt !== l.pos.at) {
+      l.paintedAt = l.pos.at;
+      window.__TT.map.setCaptain({ lat: Number(l.pos.lat), lon: Number(l.pos.lon) }, false);
+    }
+  }
+  function liveBlock(r) {
+    if (!r || ['accepted', 'arrived', 'started'].indexOf(r.status) < 0) return '';
+    return '<div class="mapwrap mt8" id="livemap" style="height:210px;flex:0 0 210px;border-radius:16px">' +
+      '<div class="mapslot" id="mapslot"></div>' +
+      '<div class="map-chip left" id="liveage">' + liveAgeText() + '</div></div>' +
+      '<div class="livehint">الكابتن بيبعت موقعه وهو فاتح التطبيق على الشاشة. لو قفل الشاشة أو خرج من المتصفح، الموقع بيقف — والرقم اللي فوق بيقول آخر مرة وصلنا فيها موقعه.</div>';
+  }
+  function liveLoad() {
+    var t = tripRideId(); if (!t) return;
+    apiGet('/api/rides/' + encodeURIComponent(t.id) + '/loc?' + liveQs(t))
+      .then(function (j) {
+        var l = S.live = S.live || {};
+        l.active = !!j.active;
+        l.pickup = j.pickup || null;
+        if (j.pos) l.pos = j.pos;
+        if (j.at) l.skew = Date.parse(j.at) - Date.now();
+        if (!l.active) { l.pos = null; liveStopTick(); }
+        livePaint();
+      }).catch(function () { });
+  }
+  function liveStart() {
+    liveStopTick();
+    if (!tripRideId()) return;
+    liveLoad();
+    liveTimer = setInterval(liveLoad, 5000);
+  }
+  function trackStop() {
+    if (liveWatch != null && navigator.geolocation && navigator.geolocation.clearWatch) navigator.geolocation.clearWatch(liveWatch);
+    liveWatch = null; liveKey = ''; liveSentLL = null; liveSentAt = 0;
+    try { if (liveWl && liveWl.release) liveWl.release(); } catch (e) { }
+    liveWl = null;
+  }
+  function trackStart() {
+    var t = tripRideId();
+    if (!t || t.who !== 'captain') { trackStop(); return; }
+    if (liveKey === t.id && liveWatch != null) return;
+    trackStop();
+    liveKey = t.id;
+    if (!navigator.geolocation) return;
+    try {
+      if (navigator.wakeLock && navigator.wakeLock.request) {
+        navigator.wakeLock.request('screen').then(function (w) { liveWl = w; }).catch(function () { });
+      }
+    } catch (e) { }
+    liveWatch = navigator.geolocation.watchPosition(function (pos) {
+      var lat = pos.coords.latitude, lon = pos.coords.longitude, ms = Date.now();
+      var moved = liveSentLL ? C.haversine(liveSentLL, { lat: lat, lon: lon }) * 1000 : 1e9;
+      if (liveSentLL && ms - liveSentAt < 7000 && moved < 30) return;
+      liveSentLL = { lat: lat, lon: lon }; liveSentAt = ms;
+      apiPost('/api/rides/' + encodeURIComponent(t.id) + '/loc', liveBody(t, { lat: lat, lon: lon, acc: pos.coords.accuracy }))
+        .then(function () {
+          S.live = S.live || {}; S.live.sentAt = Date.now();
+          var el = root && root.querySelector('#trackstate');
+          if (el) el.textContent = 'الراكب شايف موقعك على الخريطة';
+        }).catch(function () { });
+    }, function () { }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+  }
+  function trackLabel() {
+    var s = (S.live && S.live.sentAt) ? Math.round((Date.now() - S.live.sentAt) / 1000) : null;
+    if (s == null) return 'بنستنى إشارة الـ GPS…';
+    return s < 20 ? 'الراكب شايف موقعك على الخريطة' : 'آخر موقع اتبعت قبل ' + s + ' ثانية';
+  }
+  function trackBlock() {
+    return '<div class="livehint" id="trackstate">' + trackLabel() + '</div>' +
+      '<div class="tiny mt8">موقعك بيتبعت للراكب وهو في المشوار بس، وبيتمسح أول ما المشوار يخلص. لازم تسيب الشاشة مفتوحة: المتصفح بيوقف الموقع لو الشاشة قفلت أو خرجت من التطبيق.</div>';
+  }
+  function liveReset() {
+    liveStopTick(); trackStop();
+    if (S.ovl && S.ovl.type === 'tripchat') S.ovl = null;
+    S.chat = null; S.live = null;
+  }
+
   function copyText(t) {
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t); return true; }
@@ -3313,6 +3540,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     else if (o.type === 'share') body = shareSheet();
     else if (o.type === 'sos') body = sosSheet();
     else if (o.type === 'chat') body = chatSheet();
+    else if (o.type === 'tripchat') body = tripChatSheet();
     return '<div class="ovl" data-act="closeOvlBg"><div class="osheet"><div class="grab"></div>' + body + '</div></div>';
   }
 
@@ -3679,6 +3907,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         '<div class="tk-row"><span class="tk-k">إلى</span><span class="tk-v">' + r.to + '<i>' + r.corridorName + '</i></span></div>' +
       '</div>' +
       '<div class="priceline"><span class="pl">الأجرة</span><span class="pv' + (r.fare == null ? ' pending' : '') + '">' + fareTxt(r.fare) + '</span></div>' +
+      liveBlock(r) +
       (r.status === 'completed'
         ? '<div class="note mt8" style="font-weight:800;border-right:4px solid #0E6B63">المشوار خلص. ' +
           (r.fare == null || r.fareMode === 'agree' ? 'الأجرة بالاتفاق مع الكابتن.' : 'دفعت ' + C.moneyShort(r.fare) + ' ج.م كاش للكابتن.') +
@@ -3689,7 +3918,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
           (r.captain && r.captain.plate ? '<span class="cc-pl">تكتك ' + r.captain.plate + '</span>' : '') + '</div>' +
           '<div class="cc-sub">' + (r.eta ? 'واصلك في حدود ' + r.eta + ' دقيقة' : 'الكابتن في السكة ناحيتك') + '</div>' +
           (r.fareMode === 'agree' ? '<div class="cc-sub">الأجرة بالاتفاق مع الراكب</div>' : (r.fare == null ? '' : '<div class="cc-sub">الأجرة ' + C.moneyShort(r.fare) + ' كاش</div>')) +
-          (r.captain.phone ? '<a class="btn ghost sm mt8" href="tel:' + r.captain.phone + '">اتصل بالكابتن</a>' : '') + '</div>'
+          (['accepted', 'arrived', 'started'].indexOf(r.status) >= 0 ? chatBtn('ابعت للكابتن') : '') + '</div>'
         : (r.status === 'requested' && r.online === 0
           ? '<div class="note mt8" style="font-weight:800">مفيش كابتن على الخط دلوقتي. طلبك متسجل، وأول ما كابتن يفتح شاشة الكابتن على الخط ده هيشوفه على طول.</div>'
           : '<div class="stnfoot">طلبك رايح لكباتن الخط. أول ما حد يقبله، اسمه ورقم تكتكه ووقت وصوله هيظهروا هنا.</div>')) +
@@ -3780,12 +4009,22 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     esR = new EventSource(API.base + '/api/stream?role=rider&ride=' + encodeURIComponent(S.srv.rideId) + '&token=' + encodeURIComponent(S.srv.token));
     esR.addEventListener('snapshot', function (e) { var d = JSON.parse(e.data); applyServerRide(d.ride); });
     esR.addEventListener('ride.updated', function (e) { applyServerRide(JSON.parse(e.data)); });
+    esR.addEventListener('ride.pos', function (e) {
+      var d = JSON.parse(e.data);
+      S.live = S.live || {};
+      if (d.pos) { S.live.pos = d.pos; S.live.skew = Date.parse(d.pos.at) - Date.now(); }
+      livePaint();
+    });
+    esR.addEventListener('chat.msg', function () { chatIncoming(); });
   }
   function applyServerRide(r) {
     if (!r || !S.srv || r.id !== S.srv.rideId) return;
     S.srv.ride = r;
     if (r.status === 'completed') riderRecordServer(r);
-    if (r.status === 'completed' || r.status === 'cancelled' || r.status === 'expired') clearRiderRide();
+    if (r.status === 'completed' || r.status === 'cancelled' || r.status === 'expired') {
+      clearRiderRide();
+      if (S.chat || S.live) liveReset();
+    }
     render();
   }
   function pushB64ToU8(base64) {
@@ -3871,9 +4110,13 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         return;
       }
       S.capS.rides = (S.capS.rides || []).map(function (x) { return x.id === r.id ? r : x; });
-      if (S.capS.mine && S.capS.mine.id === r.id) S.capS.mine = r;
+      if (S.capS.mine && S.capS.mine.id === r.id) {
+        S.capS.mine = r;
+        if (['completed', 'cancelled', 'expired'].indexOf(r.status) >= 0) liveReset();
+      }
       render();
     });
+    esC.addEventListener('chat.msg', function () { chatIncoming(); });
   }
   /* الطلب اللي وصل على شاشة الكابتن بيتعلّم «شافه» على السيرفر مرة واحدة */
   var capSeenSent = {};
@@ -3937,13 +4180,14 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         .map(function (x) { return x.id === r.id ? r : x; });
       if (S.own.mine && S.own.mine.id === r.id) {
         S.own.mine = r;
-        if (['completed', 'cancelled', 'expired'].indexOf(r.status) >= 0) S.own.mine = null;
+        if (['completed', 'cancelled', 'expired'].indexOf(r.status) >= 0) { S.own.mine = null; liveReset(); }
       } else if (!S.own.mine && S.own.cap && ['accepted', 'arrived', 'started'].indexOf(r.status) >= 0 &&
         r.captain && r.captain.id === S.own.cap.id) {
         S.own.mine = r;
       }
       render();
     });
+    esO.addEventListener('chat.msg', function () { chatIncoming(); });
   }
   var ownSeenSent = {};
   function ownMarkSeen() {
@@ -4086,7 +4330,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<div class="line"><span class="l">من</span><span>' + sgEsc(m.from || '') + '</span></div>' +
       '<div class="line"><span class="l">إلى</span><span>' + sgEsc(m.to || '') + '</span></div>' +
       '<div class="line"><span class="l">الأجرة</span><span>' + (m.fareMode === 'agree' ? 'بالاتفاق' : (m.fare == null ? '—' : C.moneyShort(m.fare) + ' كاش')) + '</span></div>' +
-      (m.riderPhone ? '<a class="btn ghost sm mt8" href="tel:' + sgEsc(m.riderPhone) + '">اتصل بالراكب ' + sgEsc(m.riderPhone) + '</a>' : '') +
+      chatBtn('ابعت للراكب') + trackBlock() +
       '</div>' +
       (nx ? '<button class="btn accent mt12" data-act="ownNext">' + label + '</button>' : '') +
       '<button class="btn ghost sm mt8" data-act="ownBack">سيبها وارجع</button>' +
@@ -4293,7 +4537,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       var nx = capNextAct(mine);
       mineCard = '<div class="reqcard ok"><div class="rq-top"><span class="rq-t">' + mine.to + '</span><span class="badge">' + capStatus(mine) + '</span></div>' +
         '<div class="s">' + (mine.riderName || 'راكب') + ' · ' + (mine.fareMode === 'agree' ? 'الأجرة بالاتفاق' : (mine.fare == null ? '—' : C.moneyShort(mine.fare))) + ' · كاش</div>' +
-        (mine.riderPhone ? '<a class="btn ghost sm mt8" href="tel:' + mine.riderPhone + '">اتصل بالراكب ' + sgEsc(mine.riderPhone) + '</a>' : '') +
+        chatBtn('ابعت للراكب') + trackBlock() +
         (nx ? '<button class="btn accent sm mt8" data-act="' + nx.act + '" data-v="' + mine.id + '">' + nx.label + '</button>' : '') + '</div>';
     }
     return '<div class="scr">' + topbar('شاشة الكابتن') +
@@ -4762,7 +5006,13 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         window.__TT.map.enableTap(null);
       }
       if (S.screen === 'captain') startReqTick();
-      if (S.screen === 'captain') {
+      if (S.screen === 'lineWait') {
+        var lp = (S.live && S.live.pos) ? { lat: Number(S.live.pos.lat), lon: Number(S.live.pos.lon) } : null;
+        var pk = (S.live && S.live.pickup) ? { lat: Number(S.live.pickup.lat), lon: Number(S.live.pickup.lon) } : null;
+        window.__TT.map.setPoints(pk, null, null);
+        if (lp) { window.__TT.map.setCaptain(lp, false); if (S.live) S.live.paintedAt = S.live.pos.at; }
+        livePaint();
+      } else if (S.screen === 'captain') {
         if (S.cap && S.cap.lat) window.__TT.map.setCaptain({ lat: S.cap.lat, lon: S.cap.lon }, true);
       } else {
         window.__TT.map.setPoints(S.pickupLoc, S.destLoc, S.route ? S.route.coords : null);
@@ -4775,6 +5025,10 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         slot.parentNode.appendChild(mb);
       }
     }
+    /* تتبع الكابتن وكلام المشوار: شغالين طول ما فيه مشوار فعلاً، وبيقفوا أول ما يخلص */
+    var tr = tripRideId();
+    if (tr && tr.who === 'captain') trackStart(); else trackStop();
+    if (S.screen === 'lineWait') { if (!liveTimer) liveStart(); } else { liveStopTick(); }
   }
 
   /* ---------- اقتراح خط جديد + لوحة مراجعة المالك ---------- */
@@ -5372,7 +5626,9 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     }
     if (act === 'openShare') { S.ovl = { type: 'share' }; render(); return; }
     if (act === 'openSos') { S.ovl = { type: 'sos' }; render(); return; }
-    if (act === 'openChat') { S.ovl = { type: 'chat' }; render(); return; }
+    if (act === 'openChat') { if (tripRideId()) { chatOpen(); return; } S.ovl = { type: 'chat' }; render(); return; }
+    if (act === 'chatSend') { chatSend(); return; }
+    if (act === 'chatQuick') { var ci = root.querySelector('#chatText'); if (ci) ci.value = v; chatSend(); return; }
     if (act === 'openNotifs') {
       (store.notifs || []).forEach(function (n) { n.read = true; });
       save();
@@ -5732,6 +5988,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       return;
     }
     if (f === 'pPhone') { store.profile = store.profile || {}; store.profile.phone = el.value; save(); return; }
+    if (f === 'chat:text') { S.chat = S.chat || {}; S.chat.text = el.value; return; }
     if (f === 'promo') { S.promoInput = el.value; return; }
     if (f === 'comment') { S.comment = el.value; return; }
     if (f === 'search') {
@@ -5873,6 +6130,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       ovl: null, promo: '', promoInput: '', routeChoice: 'fast', detailRide: null, comment: '', shareText: '', reqId: null,
       line: { corridor: null, stop: null }, capCorr: null,
       srv: { rideId: null, token: null, ride: null },
+      chat: null, live: null,
       capS: {
         token: (function () { try { return localStorage.getItem('tt_cap_token') || null; } catch (e) { return null; } })(),
         name: (function () { try { return localStorage.getItem('tt_cap_name') || ''; } catch (e) { return ''; } })(),
@@ -5894,6 +6152,9 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     root.classList.add('tt-app');
     root.setAttribute('dir', 'rtl');
     root.addEventListener('click', onClick);
+    root.addEventListener('keydown', function (e) {
+      if (e && e.key === 'Enter' && e.target && e.target.id === 'chatText') { e.preventDefault(); chatSend(); }
+    });
     root.addEventListener('input', onInput);
     root.addEventListener('change', onInput);
     render();
