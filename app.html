@@ -1143,13 +1143,21 @@ body{
 /* ---- الخط الأول: لوحة الموقف ---- */
 .stnhd{background:var(--teal);color:#fff;padding:14px 16px 24px;flex:0 0 auto}
 .stnlock{display:flex;align-items:center;gap:8px;margin-bottom:16px}
-.stnlock img{width:30px;height:30px;border-radius:9px}
-.stnlock .bn{font-weight:900;font-size:17px;display:block;line-height:1.1}
+.stnlock img{width:34px;height:34px;border-radius:10px}
+.stnlock .bn{font-weight:900;font-size:21px;display:block;line-height:1.1}
 .stnlock .bl{font-size:9.5px;letter-spacing:.22em;opacity:.75;display:block;direction:ltr;text-align:right}
 .stnname{font-size:25px;font-weight:900;letter-spacing:-.4px;line-height:1.15}
 .stnarea{font-size:15px;color:var(--saffron);font-weight:800;margin-top:2px}
 .stnline{font-size:11.5px;opacity:.72;margin-top:9px}
 /* اختيار موقف التشغيل */
+.stnsub{font-size:12.5px;opacity:.85;margin-top:-8px}
+.standlist{display:flex;flex-direction:column;gap:8px;margin:8px 0 2px}
+.standrow{display:flex;align-items:center;gap:10px;width:100%;background:#fff;border:1px solid var(--line);border-radius:14px;padding:11px 14px;text-align:right;font:inherit;color:var(--ink)}
+.standrow.active{border-color:#0E6B63;box-shadow:inset 0 0 0 1px #0E6B63;background:#f2f8f5}
+.sr-t{flex:1;display:block}
+.sr-t b{display:block;font-size:16px;font-weight:800}
+.sr-t small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+.sr-go{opacity:.45;font-size:18px}
 .station-pick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
 .station-pick button{border:1px solid #cbbfae;border-radius:14px;background:#fffaf0;padding:10px;color:#302b22;text-align:right;font:inherit;cursor:pointer}
 .station-pick button.active{border:2px solid #0E6B63;background:#e8f2ed}
@@ -2671,7 +2679,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       (S.mapMsg ? '<div class="map-banner">' + S.mapMsg + '</div>' : '') + '</div>' +
       '<div class="sheet"><div class="grab"></div>' +
       '<div class="h2">خطك النهاردة</div>' +
-      '<div class="corrchips">' + [['', 'كل الخطوط']].concat(C.LINE.corridors.map(function (c) { return [c.id, c.name]; })).map(function (x) {
+      '<div class="corrchips">' + [['', 'كل الخطوط']].concat(allCorridors().map(function (c) { return [c.id, c.name]; })).map(function (x) {
         return '<button class="chip ' + (String(S.capCorr || '') === x[0] ? 'on' : '') + '" data-act="capCorr" data-v="' + x[0] + '">' + x[1] + '</button>';
       }).join('') + '</div>' +
       '<div class="h2">طلبات جديدة</div>' + accRows() + reqRows() +
@@ -3742,9 +3750,36 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
 
   /* ---------- الخط الأول: الموقف والاتجاهات والمواقف ---------- */
 
+  /* المواقف قايمة: كل موقف في LINES بسطر واحد، وزيادة موقف جديد = سطر جديد.
+     عوايد ضيف الأول لأنه موقفه، والباقي بيتضاف وراه. */
+  function stands() { return (C.LINES && C.LINES.length) ? C.LINES : [C.LINE]; }
+  function standOf(id) {
+    var ls = stands();
+    for (var i = 0; i < ls.length; i++) if (ls[i].id === id) return ls[i];
+    return null;
+  }
+  /* الموقف اللي الراكب واقف فيه دلوقتي (الافتراضي أول موقف) */
+  function curLine() { return standOf(S.stand) || stands()[0]; }
+  function standOfCorr(cid) {
+    var ls = stands();
+    for (var i = 0; i < ls.length; i++) {
+      var cs = ls[i].corridors || [];
+      for (var j = 0; j < cs.length; j++) if (cs[j].id === cid) return ls[i];
+    }
+    return null;
+  }
+  /* كل الاتجاهات في كل المواقف: الكابتن بيختار خطه من هنا */
+  function allCorridors() {
+    var out = [];
+    stands().forEach(function (l) { (l.corridors || []).forEach(function (c) { out.push({ id: c.id, name: c.name, stand: l.station }); }); });
+    return out;
+  }
   function corrOf(id) {
-    var cs = C.LINE.corridors;
-    for (var i = 0; i < cs.length; i++) if (cs[i].id === id) return cs[i];
+    var ls = stands();
+    for (var i = 0; i < ls.length; i++) {
+      var cs = ls[i].corridors || [];
+      for (var j = 0; j < cs.length; j++) if (cs[j].id === id) return cs[j];
+    }
     return null;
   }
   function reqOf(id) {
@@ -3788,8 +3823,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
      وقت التحميل، عشان الغلط يبان قبل ما راكب يشوفه */
   function lineAudit() {
     var bad = [];
-    var L = (typeof C !== 'undefined' && C && C.LINE) ? C.LINE : null;
-    ((L && L.corridors) || []).forEach(function (c) {
+    var ls = (typeof C !== 'undefined' && C && C.LINES && C.LINES.length) ? C.LINES : ((C && C.LINE) ? [C.LINE] : []);
+    ls.forEach(function (line) { (line.corridors || []).forEach(function (c) {
       (c.stops || []).forEach(function (s, i) {
         var n = s && String(s.name || '').trim();
         var f = s && s.fare;
@@ -3797,7 +3832,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         if (!(typeof f === 'number' && isFinite(f) && f > 0)) bad.push(c.id + ' «' + (n || '#' + (i + 1)) + '»: مفيش سعر');
       });
       if (!c.stops || !c.stops.length) bad.push(c.id + ': مفيش مواقف');
-    });
+    }); });
     if (bad.length) console.error('[طق طق] بيانات المواقف ناقصة — ' + bad.join(' | '));
     return bad;
   }
@@ -3807,7 +3842,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
   function availLoad() {
     if (!API.on) return;
     if (Date.now() - (S.availAt || 0) < 15000) return;
-    var ids = C.LINE.corridors.map(function (c) { return c.id; }).join(',');
+    var ids = curLine().corridors.map(function (c) { return c.id; }).join(',');
     apiGet('/api/availability?c=' + encodeURIComponent(ids))
       .then(function (j) { S.availAt = Date.now(); S.avail = (j && j.corridors) || {}; render(); })
       .catch(function () { });
@@ -3821,7 +3856,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
   }
 
   function station() {
-    var L = C.LINE;
+    var L = curLine();
     if (Date.now() - (S.availAt || 0) > 15000) setTimeout(availLoad, 0);
     var cards = L.corridors.map(function (c) {
       var from = stopFare(c, 0);
@@ -3837,18 +3872,23 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         '<div class="stnlock">' + (B.icon ? '<img src="' + B.icon + '" alt="">' : '') +
           '<span class="bw"><span class="bn">' + B.name + '</span><span class="bl">' + B.latin + '</span></span>' +
         '</div>' +
-        '<div class="stnname">' + L.station + '</div>' +
-        '<div class="stnarea">' + (L.route ? L.route : (L.area && L.station.indexOf(L.area) < 0 ? L.area : '')) + '</div>' +
-        '<div class="station-pick">' + (C.LINES || [C.LINE]).map(function (line) {
-          return '<button class="' + (line.id === L.id ? 'active' : '') + '" data-act="chooseStation" data-v="' + line.id + '"><b>' + line.station + '</b><small>' + line.corridors.length + ' خط</small></button>';
-        }).join('') + '</div>' +
-        '<div class="stnline">' + L.corridors.length + ' اتجاهات من ' + L.station + '</div>' +
+        '<div class="stnsub">' + (B.tagline || 'تكاتك إسكندرية والبحيرة') + '</div>' +
         (S.suggPending ? '<button class="sugg-badge" data-act="openAdmin"><b>' + S.suggPending + '</b> اقتراح مستني مراجعتك</button>' : '') +
       '</div>' +
       '<div class="sheet grow"><div class="grab"></div>' +
       offerPill() +
       '<div class="h1">رايح فين؟</div>' +
-      '<div class="muted mb8">اختار الاتجاه، وبعدها الموقف اللي بتنزل عنده. الأجرة بتظهر قبل ما تأكد.</div>' +
+      '<div class="muted mb8">اختار الموقف اللي إنت واقف فيه، وبعدها الاتجاه والموقف اللي بتنزل عنده. الأجرة بتظهر قبل ما تأكد.</div>' +
+      '<div class="h2">الموقف</div>' +
+      '<div class="standlist">' + stands().map(function (line) {
+        var first = (line.corridors && line.corridors[0]) || null;
+        var from = first ? stopFare(first, 0) : null;
+        var n = (line.corridors || []).length;
+        return '<button class="standrow' + (line.id === L.id ? ' active' : '') + '" data-act="chooseStation" data-v="' + line.id + '">' +
+          '<span class="sr-t"><b>' + line.station + '</b><small>' + n + (n === 1 ? ' خط' : ' اتجاهات') + (from != null ? ' · من ' + C.moneyShort(from) : '') + '</small></span>' +
+          '<b class="sr-go">‹</b></button>';
+      }).join('') + '</div>' +
+      '<div class="h2 mt12">الاتجاهات من ' + L.station + '</div>' +
       (cur ? '<button class="curreq" data-act="lnWait"><b>' + cur.to + '</b><span>' + (LSTAT[cur.status] || cur.status) + '</span></button>' : '') +
       cards +
       '<div class="stnfoot">أسماء المواقف مكتوبة زي ما وصلتنا بالحرف. أجرة كل موقف ثابتة من الموقف لآخر موقف، مش بالكيلو.</div>' +
@@ -3861,7 +3901,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
   }
 
   function lineStops() {
-    var c = corrOf(S.line && S.line.corridor) || C.LINE.corridors[0];
+    var c = corrOf(S.line && S.line.corridor) || curLine().corridors[0];
     var rows = c.stops.map(function (s, i) {
       return '<button class="stoprow" data-act="lnStop" data-v="' + i + '">' +
         '<span class="si">' + (i + 1) + '</span>' +
@@ -3870,7 +3910,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     }).join('');
     return '<div class="scr">' + topbar(c.name) +
       '<div style="flex:1;overflow-y:auto;padding:14px 14px 20px">' +
-      '<div class="corrhead"><div class="ch1">' + C.LINE.station + ' ← ' + c.name + '</div>' +
+      '<div class="corrhead"><div class="ch1">' + (standOfCorr(c.id) || curLine()).station + ' ← ' + c.name + '</div>' +
       '<div class="muted">' + (c.road ? 'على ' + c.road + ' · ' : '') + 'المواقف: ' + c.stops.map(function (x) { return x.name; }).join(' · ') + '</div></div>' +
       '<div class="h2 mt12">بتنزل فين؟</div>' + rows +
       '<button class="btn ghost sm mt12" data-act="station">رجّع للاتجاهات</button>' +
@@ -3878,7 +3918,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
   }
 
   function lineConfirm() {
-    var c = corrOf(S.line && S.line.corridor) || C.LINE.corridors[0];
+    var c = corrOf(S.line && S.line.corridor) || curLine().corridors[0];
     var stop = stopName(c, (S.line && S.line.stop) || 0);
     var pf = stopFare(c, (S.line && S.line.stop) || 0);
     var avN = S.avail ? S.avail[c.id] : null;
@@ -3889,7 +3929,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         ? '<div class="note" style="font-weight:800;border-right:4px solid #F5B02E">مفيش كابتن على الخط ده دلوقتي. طلبك بيتسجل، وأول ما كابتن يفتح شاشة الكابتن على الخط ده هيشوفه على طول.</div>'
         : '') +
       '<div class="ticket">' +
-        '<div class="tk-row"><span class="tk-k">من</span><span class="tk-v">' + C.LINE.station + '<i>' + C.LINE.area + '</i></span></div>' +
+        '<div class="tk-row"><span class="tk-k">من</span><span class="tk-v">' + (standOfCorr(c.id) || curLine()).station + '<i>' + ((standOfCorr(c.id) || curLine()).area || '') + '</i></span></div>' +
         '<div class="tk-row"><span class="tk-k">إلى</span><span class="tk-v">' + stop + '<i>' + c.name + (c.road ? ' · ' + c.road : '') + '</i></span></div>' +
       '</div>' +
       '<div class="priceline"><span class="pl">الأجرة</span><span class="pv' + (pf == null ? ' pending' : '') + '">' + fareTxt(pf) + '</span></div>' +
@@ -3929,7 +3969,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     return '<div class="scr">' + topbar('طلبك') +
       '<div style="flex:1;overflow-y:auto;padding:14px 14px 20px">' +
       '<div class="ticket">' +
-        '<div class="tk-row"><span class="tk-k">من</span><span class="tk-v">' + r.from + '<i>' + C.LINE.area + '</i></span></div>' +
+        '<div class="tk-row"><span class="tk-k">من</span><span class="tk-v">' + r.from + '<i>' + (((standOfCorr(r.corridor) || {}).area) || '') + '</i></span></div>' +
         '<div class="tk-row"><span class="tk-k">إلى</span><span class="tk-v">' + r.to + '<i>' + r.corridorName + '</i></span></div>' +
       '</div>' +
       '<div class="priceline"><span class="pl">الأجرة</span><span class="pv' + (r.fare == null ? ' pending' : '') + '">' + fareTxt(r.fare) + '</span></div>' +
@@ -4309,7 +4349,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       return '<div class="scr">' + head + '<div class="muted">بيحمّل…</div></div></div>';
     }
     if (!o.cap) {
-      var chips = C.LINE.corridors.map(function (c) {
+      var chips = allCorridors().map(function (c) {
         return '<button class="chip ' + ((o.form.corridor || 'kafr') === c.id ? 'on' : '') + '" data-act="ownCorr" data-v="' + c.id + '">' + c.name + '</button>';
       }).join('');
       return '<div class="scr">' + head +
@@ -4515,7 +4555,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
           '<input type="file" accept="image/*" capture="environment" data-photo="' + k + '" style="display:none">' +
           '</label>';
       };
-      var corrChips = C.LINE.corridors.map(function (c) {
+      var corrChips = allCorridors().map(function (c) {
         return '<button class="chip ' + (S2.reg.corridor === c.id ? 'on' : '') + '" data-act="capRegCorr" data-v="' + c.id + '">' + c.name + '</button>';
       }).join('');
       return '<div class="scr">' + topbar('تسجيل الكابتن') +
@@ -4570,7 +4610,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     return '<div class="scr">' + topbar('شاشة الكابتن') +
       '<div style="flex:1;overflow-y:auto;padding:14px 14px 20px">' +
       '<div class="stnfoot">شغال على ' + (corrName(S2.corridor) || 'كل الخطوط') + ' · ' + (S2.name || '') + '</div>' +
-      '<div class="corrchips mt8">' + [['', 'كل الخطوط']].concat(C.LINE.corridors.map(function (c) { return [c.id, c.name]; })).map(function (x) {
+      '<div class="corrchips mt8">' + [['', 'كل الخطوط']].concat(allCorridors().map(function (c) { return [c.id, c.name]; })).map(function (x) {
         return '<button class="chip ' + (String(S2.corridor || '') === x[0] ? 'on' : '') + '" data-act="capLiveCorr" data-v="' + x[0] + '">' + x[1] + '</button>';
       }).join('') + '</div>' +
       (S2.pushGone ? '<div class="note mt12"><b>الطلب ده خلص.</b> الإشعار اللي جالك كان لطلب اتاخد أو انتهت مدته (٣ دقايق). أول ما طلب جديد ييجي على خطك هيوصلك إشعار تاني.' +
@@ -5426,8 +5466,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var v = el.getAttribute('data-v');
 
     if (act === 'chooseStation') {
-      var picked = (C.LINES || []).filter(function (line) { return line.id === v; })[0];
-      if (picked) { C.LINE = picked; S.line = { corridor: picked.corridors[0].id, stop: null }; S.reqId = null; go('station'); }
+      var picked = standOf(v);
+      if (picked) { S.stand = picked.id; S.line = { corridor: picked.corridors[0].id, stop: null }; S.reqId = null; go('station'); }
       return;
     }
     if (act === 'lnCorr') { S.line.corridor = v; S.line.stop = null; go('lineStops'); return; }
@@ -5444,11 +5484,11 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       var phChk = String(pcheck.phone || '').replace(/[^\d+]/g, '');
       if (nmChk.length < 2) { showToast('اكتب اسمك الأول'); return; }
       if (phChk.length < 9) { showToast('اكتب رقم موبايلك صح'); return; }
-      var ac = corrOf(S.line && S.line.corridor) || C.LINE.corridors[0];
+      var ac = corrOf(S.line && S.line.corridor) || curLine().corridors[0];
       var astop = stopName(ac, (S.line && S.line.stop) || 0);
       var aprof = store.profile || {};
       apiPost('/api/rides', {
-        from: C.LINE.station, to: astop, corridor: ac.id, stop: astop,
+        from: (standOfCorr(ac.id) || curLine()).station, to: astop, corridor: ac.id, stop: astop,
         fare: stopFare(ac, (S.line && S.line.stop) || 0),
         riderName: nmChk, riderPhone: phChk
       }).then(function (j) {
@@ -5621,12 +5661,12 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       return;
     }
     if (act === 'lnAsk') {
-      var lc = corrOf(S.line && S.line.corridor) || C.LINE.corridors[0];
+      var lc = corrOf(S.line && S.line.corridor) || curLine().corridors[0];
       var lstop = stopName(lc, (S.line && S.line.stop) || 0);
       var req = {
         id: 'ln-' + Date.now(),
         line: true, corridor: lc.id, corridorName: lc.name,
-        from: C.LINE.station, to: lstop,
+        from: (standOfCorr(lc.id) || curLine()).station, to: lstop,
         km: null, fare: stopFare(lc, (S.line && S.line.stop) || 0), status: 'pending',
         ts: Date.now(), expiresAt: Date.now() + 180000
       };
