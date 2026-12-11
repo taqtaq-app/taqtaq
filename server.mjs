@@ -1566,6 +1566,14 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    if (p === '/terms' || p === '/terms.html') {
+      const tf = path.join(PUBLIC_DIR, 'terms.html');
+      if (fs.existsSync(tf)) {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+        return fs.createReadStream(tf).pipe(res);
+      }
+    }
+
     // test client (rider/captain debug screens)
     const file = (p === '/' || p === '/test') ? '/index.html' : p;
     const full = path.join(PUBLIC_DIR, path.normalize(file).replace(/^(\.\.[/\\])+/, ''));

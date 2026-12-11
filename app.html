@@ -2440,6 +2440,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       ['notifs', 'الإشعارات', 'كل اللي وصلك وحالة الإذن', '🔔'],
       ['about', 'عن التطبيق', 'إيه ده وإيه اللي ناقصه', '؟'],
       ['privacy', 'سياسة الخصوصية', 'بياناتك بتروح فين ومين بيشوفها', '🔒'],
+      ['terms', 'شروط الاستخدام', 'اتفاقك مع الكابتن وإيه المسؤولية', '📄'],
       ['delAccount', 'حذف حسابي وبياناتي', 'تمسح حسابك وصورك وكل بياناتك', '🗑']
     ];
     var ownerRows = [
@@ -4520,6 +4521,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         '<div class="note" style="text-align:right;line-height:1.8">' + CONSENT_TEXT(S2.reg.docType) + '</div>' +
         '<button class="chip ' + (S2.reg.consent ? 'on' : '') + ' mt8" data-act="capConsent" data-v="1">' + (S2.reg.consent ? '✓ موافق على الكلام اللي فوق' : 'موافق على الكلام اللي فوق') + '</button>' +
         '<a class="muted mt8" style="display:block;font-size:13px" href="/privacy" target="_blank" rel="noopener">اقرأ سياسة الخصوصية كاملة</a>' +
+        '<a class="muted mt8" style="display:block;font-size:13px" href="/terms" target="_blank" rel="noopener">اقرأ شروط الاستخدام</a>' +
         '<button class="btn ghost sm mt8" data-act="station">أنا راكب</button>' +
         '</div>' + capRegBar() + '</div>';
     }
@@ -5857,6 +5859,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (act === 'home') { go('home'); return; }
     if (act === 'history') { go('history'); return; }
     if (act === 'privacy') { window.open('/privacy', '_blank', 'noopener'); return; }
+    if (act === 'terms') { window.open('/terms', '_blank', 'noopener'); return; }
     /* حذف الحساب: الرابط ده هو المسار اللي جوجل بتطلبه بره التطبيق،
        والكابتن المسجل عنده مسح فوري من شاشته */
     if (act === 'delAccount') { window.open('/delete-account', '_blank', 'noopener'); return; }
