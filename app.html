@@ -3446,6 +3446,14 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       }).join('') + '</div>' +
       '<div class="chatrow"><input class="cin" id="chatText" data-field="chat:text" maxlength="300" placeholder="اكتب رسالة" value="' + sgEsc(c.text || '') + '">' +
       '<button class="btn accent sm" style="width:auto;padding:0 16px" data-act="chatSend">ابعت</button></div>' +
+      (function () {
+        /* الكابتن: خطوة المشوار جوه الشات كمان، مش مخبّية ورا الشيت */
+        if (c.who !== 'captain') return '';
+        var m = S.capS && S.capS.mine;
+        var nx = m ? capNextAct(m) : null;
+        if (!nx) return '';
+        return '<button class="btn accent sm mt8" data-act="' + nx.act + '" data-v="' + m.id + '">' + nx.label + '</button>';
+      })() +
       '<button class="btn ghost sm mt8" data-act="closeOvl">اقفل</button>';
   }
 
@@ -4610,6 +4618,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     return '<div class="scr">' + topbar('شاشة الكابتن') +
       '<div style="flex:1;overflow-y:auto;padding:14px 14px 20px">' +
       '<div class="stnfoot">شغال على ' + (corrName(S2.corridor) || 'كل الخطوط') + ' · ' + (S2.name || '') + '</div>' +
+      (mine ? '<div class="h2 mt12">مشوارك دلوقتي</div>' + mineCard : '') +
       '<div class="corrchips mt8">' + [['', 'كل الخطوط']].concat(allCorridors().map(function (c) { return [c.id, c.name]; })).map(function (x) {
         return '<button class="chip ' + (String(S2.corridor || '') === x[0] ? 'on' : '') + '" data-act="capLiveCorr" data-v="' + x[0] + '">' + x[1] + '</button>';
       }).join('') + '</div>' +
@@ -4636,7 +4645,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         : '<button class="btn ghost sm mt12" data-act="capDelAsk" style="color:#b3261e">حذف حسابي وبياناتي</button>') +
       '<div class="row2 mt12"><button class="btn ghost sm" data-act="capLogGo">سجل مشاويري</button>' +
       '<button class="btn ghost sm" data-act="capWalletGo">كاشي</button></div>' +
-      '<div class="h2">مشواري</div>' + (mineCard || '<div class="empty">مفيش مشوار مفتوح.</div>') +
+      (mine ? '' : '<div class="h2">مشواري</div><div class="empty">مفيش مشوار مفتوح.</div>') +
       '<div class="h2">طلبات على خطك</div>' + rows +
       '<button class="btn ghost sm mt12" data-act="station">أنا راكب</button>' +
       '</div></div>';
@@ -5645,6 +5654,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       var payload = (act === 'capAcc') ? { token: S.capS.token } : { token: S.capS.token, status: st };
       if (hasLoc) { payload.lat = S.cap.lat; payload.lon = S.cap.lon; }
       apiPost(url, payload).then(function (j) {
+        S.ovl = null;
         S.capS.mine = j.ride;
         S.capS.rides = (S.capS.rides || []).filter(function (x) { return x.id !== j.ride.id; });
         render();
