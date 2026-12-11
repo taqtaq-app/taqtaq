@@ -1149,6 +1149,11 @@ body{
 .stnname{font-size:25px;font-weight:900;letter-spacing:-.4px;line-height:1.15}
 .stnarea{font-size:15px;color:var(--saffron);font-weight:800;margin-top:2px}
 .stnline{font-size:11.5px;opacity:.72;margin-top:9px}
+/* اختيار موقف التشغيل */
+.station-pick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.station-pick button{border:1px solid #cbbfae;border-radius:14px;background:#fffaf0;padding:10px;color:inherit;text-align:right;font:inherit;cursor:pointer}
+.station-pick button.active{border:2px solid #0E6B63;background:#e8f2ed}
+.station-pick small{display:block;opacity:.7;font-size:11px}
 .corr{display:flex;align-items:center;gap:10px;width:100%;text-align:right;background:var(--cream);
   border:1px solid #EBDFCB;border-radius:16px;padding:13px 14px;margin-bottom:10px;font:inherit;cursor:pointer}
 .corr .cn{font-size:17px;font-weight:800;color:var(--ink)}
@@ -1932,11 +1937,28 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     ]
   };
 
+  /* موقف البيضا، قائمته مؤقتة وقابلة للإضافة بسطر موقف جديد. */
+  var BEIDA_LINE = {
+    id: 'beida', station: 'موقف البيضا', area: 'البيضا', route: '',
+    coords: { lat: 31.0, lon: 30.0 },
+    corridors: [{
+      id: 'beida-main', name: 'خط موقف البيضا',
+      sub: 'عزبة طة · مساكن نمرة ٢ ب · الكراكول', road: '', fare: null,
+      stops: [
+        { name: 'عزبة طة', fare: 10 },
+        { name: 'مساكن نمرة ٢ ب', fare: 20 },
+        { name: 'الكراكول', fare: 30 }
+      ]
+    }]
+  };
+  var LINES = [LINE, BEIDA_LINE];
+
   window.__TT = {
     KEY: KEY,
     GOVS: GOVS,
     OPTIONS: OPTIONS,
     LINE: LINE,
+    LINES: LINES,
     SUBS: SUBS,
     DEFAULTS: DEFAULTS,
     loadState: loadState,
@@ -3817,7 +3839,10 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         '</div>' +
         '<div class="stnname">' + L.station + '</div>' +
         '<div class="stnarea">' + (L.route ? L.route : (L.area && L.station.indexOf(L.area) < 0 ? L.area : '')) + '</div>' +
-        '<div class="stnline">الخط الأول · ' + L.corridors.length + ' اتجاهات من نفس الموقف</div>' +
+        '<div class="station-pick">' + (C.LINES || [C.LINE]).map(function (line) {
+          return '<button class="' + (line.id === L.id ? 'active' : '') + '" data-act="chooseStation" data-v="' + line.id + '"><b>' + line.station + '</b><small>' + line.corridors.length + ' خط</small></button>';
+        }).join('') + '</div>' +
+        '<div class="stnline">' + L.corridors.length + ' اتجاهات من ' + L.station + '</div>' +
         (S.suggPending ? '<button class="sugg-badge" data-act="openAdmin"><b>' + S.suggPending + '</b> اقتراح مستني مراجعتك</button>' : '') +
       '</div>' +
       '<div class="sheet grow"><div class="grab"></div>' +
@@ -5400,6 +5425,11 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var act = el.getAttribute('data-act');
     var v = el.getAttribute('data-v');
 
+    if (act === 'chooseStation') {
+      var picked = (C.LINES || []).filter(function (line) { return line.id === v; })[0];
+      if (picked) { C.LINE = picked; S.line = { corridor: picked.corridors[0].id, stop: null }; S.reqId = null; go('station'); }
+      return;
+    }
     if (act === 'lnCorr') { S.line.corridor = v; S.line.stop = null; go('lineStops'); return; }
     if (act === 'lnBackStops') { go('lineStops'); return; }
     if (act === 'lnStop') { S.line.stop = parseInt(v, 10) || 0; go('lineConfirm'); return; }
