@@ -4138,6 +4138,33 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '</div></div>';
   }
 
+  /* حد يطمن عليك: الراكب يبعت تفاصيل مشواره لحد يثق فيه بضغطة.
+     مفيش بيانات بتطلع من التطبيق غير اللي هو بيبعته بنفسه من موبايله. */
+  function shareTripNow() {
+    var r = null;
+    if (S.srv && S.srv.ride) {
+      var sr = S.srv.ride;
+      r = { from: sr.from, to: sr.to, fare: sr.fare, fareMode: sr.fareMode, captain: sr.captain || null, corridorName: corrName(sr.corridor) };
+    } else { r = reqOf(S.reqId); }
+    if (!r) { showToast('مفيش مشوار مفتوح دلوقتي'); return; }
+    var capName = r.captain && r.captain.name ? r.captain.name : (typeof r.captain === 'string' ? r.captain : '');
+    var plate = r.captain && r.captain.plate ? r.captain.plate : '';
+    var txt = 'أنا في مشوار على ' + B.name + ': من ' + r.from + ' إلى ' + r.to +
+      (capName ? '، مع الكابتن ' + capName + (plate ? ' (تكتك ' + plate + ')' : '') : '، لسه بيجي') + '.';
+    if (navigator.share) {
+      navigator.share({ title: 'مشواري على ' + B.name, text: txt }).catch(function () { });
+      return;
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(function () { showToast('اتنسخت تفاصيل المشوار، ابعتها لأي حد تثق فيه'); })
+          .catch(function () { showToast(txt); });
+        return;
+      }
+    } catch (e) { }
+    showToast(txt);
+  }
+
   function lineWait() {
     var r = null;
     if (S.srv && S.srv.ride) {
@@ -4179,6 +4206,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         : (r.status === 'requested' && r.online === 0
           ? '<div class="note mt8" style="font-weight:800">مفيش كابتن على الخط دلوقتي. طلبك متسجل، وأول ما كابتن يفتح شاشة الكابتن على الخط ده هيشوفه على طول.</div>'
           : '<div class="stnfoot">طلبك رايح لكباتن الخط. أول ما حد يقبله، اسمه ورقم تكتكه ووقت وصوله هيظهروا هنا.</div>')) +
+      (isDone ? '' : '<button class="btn ghost sm mt8" data-act="shareTrip">ابعت تفاصيل مشوارك لحد تثق فيه</button>') +
       (isDone ? '' : '<div class="steps">' + steps + '</div>') +
       (isDone ? '' : (API.on
         ? '<div class="stnfoot">الطلب ده عند السيرفر، والكابتن بيشوفه على خطه. كل تغيير في الحالة بيظهر هنا لوحده.</div>'
@@ -5758,6 +5786,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (act === 'mapTarget') { S.mapTarget = v === 'pickup' ? 'pickup' : 'dest'; render(); return; }
     if (act === 'openAdmin') { location.hash = '#admin'; go('admin'); adminMaybeLoad(); return; }
     if (act === 'lnWait') { go('lineWait'); return; }
+    if (act === 'shareTrip') { shareTripNow(); return; }
     if (act === 'recentGo') {
       var rparts = String(v || '').split('|');
       var rc = corrOf(rparts[0]);
