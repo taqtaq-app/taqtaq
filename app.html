@@ -781,6 +781,17 @@ body{
 .stepper .v{min-width:74px;text-align:center;font-weight:900;font-size:16px}
 
 /* عداد العرض على الرئيسية، وعلامة الموقف اللي سعره ناقص */
+.earncard{margin-top:12px;background:#fff;border:1px solid #E4D8C6;border-radius:16px;padding:13px 14px}
+.ec-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:13px;font-weight:800;color:#6b6255}
+.ec-top b{font-size:26px;font-weight:900;color:#0E6B63;letter-spacing:-.5px}
+.ec-sub{font-size:11.5px;color:#8a8175;margin-top:3px;font-weight:700}
+.ec-lines{margin-top:10px;border-top:1px dashed #E4D8C6;padding-top:8px}
+.ec-line{display:flex;align-items:baseline;gap:8px;font-size:12.5px;color:#302b22;padding:3px 0}
+.ec-line span:first-child{flex:1 1 auto;font-weight:700}
+.ec-line span:nth-child(2){color:#8a8175;font-size:11px}
+.ec-line b{font-weight:800;color:#0E6B63}
+.ec-week{margin-top:9px;font-size:11.5px;color:#8a8175;font-weight:700}
+.ec-week b{color:#302b22}
 .offerpill{display:inline-block;margin:10px 0 0;padding:7px 14px;border-radius:999px;background:#0f5c4a;color:#fff;font-weight:800;font-size:14px}
 .offerpill.done{background:#efe7d6;color:#7a6a4f;border:1px solid #e0d5bf}
 .faremiss{color:#b3261e;font-weight:800}
@@ -4315,9 +4326,43 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (!still && S.capS.pushGone !== true) { S.capS.pushGone = true; render(); }
   }
 
+  /* أرقام الكابتن: النهاردة والأسبوع، ومن أنهي خط. من السيرفر، بيوم القاهرة. */
+  function capEarnLoad() {
+    if (!API.on || !S.capS.token) return;
+    apiGet('/api/captain/rides?token=' + encodeURIComponent(S.capS.token))
+      .then(function (j) {
+        var sm = (j && j.summary) || null;
+        S.capS.earn = sm ? { today: sm.today || null, week: sm.week || null, at: Date.now() } : null;
+        render();
+      })
+      .catch(function () { /* من غير نت: بيسيب اللي عنده زي ما هو */ });
+  }
+  function capEarnCard() {
+    var e = S.capS && S.capS.earn;
+    if (!e || !e.today) return '';
+    var t = e.today, w = e.week || { cash: 0, done: 0 };
+    var lines = [];
+    Object.keys(t.lines || {}).forEach(function (k) {
+      var v = t.lines[k];
+      if (!v || !v.done) return;
+      lines.push({ id: k, cash: v.cash, done: v.done });
+    });
+    lines.sort(function (a, b) { return b.cash - a.cash; });
+    var nameOf = function (id) { var c = corrOf(id); return c ? c.name : 'مشاوير بالكيلو'; };
+    return '<div class="earncard">' +
+      '<div class="ec-top"><span>كسبت النهاردة</span><b>' + C.moneyShort(t.cash) + '</b></div>' +
+      '<div class="ec-sub">' + (t.done ? fxCount(t.done, 'مشوار واحد', 'مشوارين', 'مشاوير', 'مشوار') + ' · كاش في إيدك' : 'لسه مفيش مشوار خلص النهاردة') + '</div>' +
+      (lines.length ? '<div class="ec-lines">' + lines.map(function (l) {
+        return '<div class="ec-line"><span>' + nameOf(l.id) + '</span><span>' + fxCount(l.done, 'مشوار واحد', 'مشوارين', 'مشاوير', 'مشوار') + '</span><b>' + C.moneyShort(l.cash) + '</b></div>';
+      }).join('') + '</div>' : '') +
+      '<div class="ec-week">الأسبوع: <b>' + C.moneyShort(w.cash) + '</b> · ' + fxCount(w.done || 0, 'مشوار واحد', 'مشوارين', 'مشاوير', 'مشوار') + '</div>' +
+    '</div>';
+  }
+
   function captainLive() {
     if (esC) { try { esC.close(); } catch (e) { } esC = null; }
     if (!API.on || !S.capS.token) return;
+    capEarnLoad();
     esC = new EventSource(API.base + '/api/stream?role=captain&token=' + encodeURIComponent(S.capS.token) + '&corridor=' + encodeURIComponent(S.capS.corridor || ''));
     esC.addEventListener('snapshot', function (e) { var d = JSON.parse(e.data); S.capS.rides = d.open || []; if ('mine' in d) S.capS.mine = d.mine || null; if (d.me) S.capS.id = d.me; capMarkSeen(); render(); });
     esC.addEventListener('snapshot', function () { capPushGoneCheck(); capPushCheck(); });
@@ -4773,6 +4818,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<div style="flex:1;overflow-y:auto;padding:14px 14px 20px">' +
       '<div class="stnfoot">شغال على ' + (corrName(S2.corridor) || 'كل الخطوط') + ' · ' + (S2.name || '') + '</div>' +
       (mine ? '<div class="h2 mt12">مشوارك دلوقتي</div>' + mineCard : '') +
+      capEarnCard() +
       '<div class="corrchips mt8">' + [['', 'كل الخطوط']].concat(allCorridors().map(function (c) { return [c.id, c.name]; })).map(function (x) {
         return '<button class="chip ' + (String(S2.corridor || '') === x[0] ? 'on' : '') + '" data-act="capLiveCorr" data-v="' + x[0] + '">' + x[1] + '</button>';
       }).join('') + '</div>' +
@@ -5812,6 +5858,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       apiPost(url, payload).then(function (j) {
         S.ovl = null;
         S.capS.mine = j.ride;
+        if (act === 'capDone') setTimeout(capEarnLoad, 300);
         S.capS.rides = (S.capS.rides || []).filter(function (x) { return x.id !== j.ride.id; });
         render();
       }).catch(function (e) { S.capS.err = e.message; showToast(e.message); render(); });

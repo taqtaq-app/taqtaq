@@ -204,9 +204,16 @@ function captainSummary(list, capId, offersFrom) {
   const at = (r) => Date.parse(r.endedAt || r.createdAt || 0) || 0;
   const win = (from) => {
     let cash = 0, done = 0, cancelled = 0, missed = 0, unconfirmed = 0, unable = 0;
+    /* كل خط لوحده: الكابتن بيسأل «كسبت كام النهاردة» و«من أنهي خط» */
+    const lines = {};
     for (const r of list) {
       if (at(r) < from) continue;
-      if (r.status === 'completed') { done++; cash += (Number(r.fare) || 0); }
+      if (r.status === 'completed') {
+        done++; const f = Number(r.fare) || 0; cash += f;
+        const k = r.corridor || '';
+        if (!lines[k]) lines[k] = { cash: 0, done: 0 };
+        lines[k].cash += f; lines[k].done++;
+      }
       else if (r.status === 'cancelled') cancelled++;
     }
     for (const r of src) {
@@ -217,7 +224,7 @@ function captainSummary(list, capId, offersFrom) {
       else if (o.seenAt) missed++;
       else unconfirmed++;
     }
-    return { cash, done, cancelled, missed, unconfirmed, unable, from: new Date(from).toISOString() };
+    return { cash, done, cancelled, missed, unconfirmed, unable, lines, from: new Date(from).toISOString() };
   };
   return { today: win(today), week: win(week), month: win(month), all: win(0) };
 }
