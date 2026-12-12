@@ -5582,6 +5582,17 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (g.token && g.list === null && !g.loading) adminLoad();
   }
 
+  function adminCapVerify(id) {
+    var g = sgState();
+    g.adminErr = '';
+    apiPost('/api/captains/' + encodeURIComponent(id) + '/verify', { token: g.token })
+      .then(function (j) {
+        showToast('تم التحقق، واتمسحت ' + ((j && j.photosCleared) || 0) + ' صورة');
+        adminLoad();
+      })
+      .catch(function (e) { g.adminErr = e.message; render(); });
+  }
+
   function adminCapDecide(id, action) {
     var g = sgState();
     g.adminErr = '';
@@ -5675,10 +5686,10 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var capPend = caps.filter(function (c) { return c.status === 'pending'; });
     var capDone = caps.filter(function (c) { return c.status !== 'pending'; });
     var corrLabel = function (id) { var c = corrOf(id); return c ? c.name : 'كل الخطوط'; };
-    var docImg = function (src, label, saved) {
-      /* الصور بتتحمّل للكباتن المستنيين بس. لكابتن متوافق عليه بنقول إن الصورة
-         محفوظة عند صاحب المشروع، مش «مفيش صورة». */
-      return '<div class="docbox">' + (src ? '<img src="' + src + '" alt="">' : '<span class="tiny">' + (saved ? 'محفوظة عندك' : 'مفيش صورة') + '</span>') +
+    var docImg = function (src, label, saved, cleared) {
+      /* الصور بتتحمل للكباتن المستنيين بس. بعد القرار الصورة بتتمسح من التخزين،
+         فبنقول ده صريح بدل «مفيش صورة». */
+      return '<div class="docbox">' + (src ? '<img src="' + src + '" alt="">' : '<span class="tiny">' + (cleared ? 'اتمسحت بعد التحقق' : (saved ? 'محفوظة عندك' : 'مفيش صورة')) + '</span>') +
         '<span class="dl">' + label + '</span></div>';
     };
     var capCard = function (c) {
@@ -5689,12 +5700,16 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         '<div class="muted">' + (isInv
           ? 'موتور ' + sgEsc(c.motor || '—') + ' · شاسيه ' + sgEsc(c.chassis || '—')
           : 'تكتك ' + sgEsc(c.plate || '—')) + ' · ' + sgEsc(c.phone || '') + ' · ' + sgEsc(corrLabel(c.corridor)) + '</div>' +
-        '<div class="docs">' + docImg(ph.id, 'البطاقة', c.hasId) +
-          (isInv ? docImg(ph.invoice, 'الفاتورة', c.hasInvoice) : docImg(ph.plate, 'الرخصة', c.hasPlate)) + '</div>' +
+        '<div class="docs">' + docImg(ph.id, 'البطاقة', c.hasId, !!c.verified || !!c.photosClearedAt) +
+          (isInv ? docImg(ph.invoice, 'الفاتورة', c.hasInvoice, !!c.verified || !!c.photosClearedAt) : docImg(ph.plate, 'الرخصة', c.hasPlate, !!c.verified || !!c.photosClearedAt)) + '</div>' +
+        (c.verified
+          ? '<div class="muted">✔ تم التحقق من الورق' + (c.verifiedAt ? ' · ' + sgEsc(String(c.verifiedAt).slice(0, 10)) : '') + (c.photosClearedAt ? ' · الصور اتمسحت' : '') + '</div>'
+          : '') +
         (c.status === 'pending'
           ? '<div class="mt8"><button class="btn sm" data-act="adminCapOk" data-v="' + c.id + '">موافقة على الكابتن</button>' +
             '<button class="btn ghost sm mt8" data-act="adminCapNo" data-v="' + c.id + '">رفض</button></div>'
           : '<div class="mt8 muted">' + (c.status === 'approved' ? 'متوافق عليه' : 'مرفوض') +
+            (!c.verified && !c.self ? '<button class="btn sm mt8" data-act="adminCapVerify" data-v="' + c.id + '">تم التحقق ومسح الصور</button>' : '') +
             (c.self ? '' : (g.delAsk === c.id
               ? '<div class="mt8"><b>تحذف السجل ده نهائي؟</b> الصور بتتشال معاه ومش هيرجع.' +
                 '<button class="btn sm mt8" data-act="adminCapDel" data-v="' + c.id + '">احذف نهائي</button>' +
@@ -5726,6 +5741,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<div class="h1">الكباتن المستنيين' + (capPend.length ? ' (' + capPend.length + ')' : '') + '</div>' +
       (capPend.length ? '<div class="note mt8" style="font-weight:800">' + capPend.length + (capPend.length === 1 ? ' كابتن مستني موافقتك' : ' كباتن مستنيين موافقتك') + '</div>' : '') +
       '<div class="muted">شوف صور البطاقة والورق (رخصة أو فاتورة)، وبعدين وافق أو ارفض. الكابتن مش بيقدر يستقبل طلبات قبل موافقتك.</div>' +
+      '<div class="note mt8" style="font-weight:800;border-right:4px solid #0E6B63">الصور للتحقق بس: أول ما توافق أو ترفض، صور البطاقة والرخصة بتتمسح من التخزين على طول، والسجل بيفضل فيه إنك اتأكدت من الورق ومتى. مفيش صورة بتفضل متخزنة.</div>' +
       (g.caps === undefined ? '<div class="muted mt12">حمّل البيانات عشان تشوف الكباتن.</div>'
         : (capPend.length ? capPend.map(capCard).join('') : '<div class="muted mt12">مفيش كباتن مستنيين موافقة.</div>')) +
       (capDone.length ? '<div class="h2 mt12">كباتن متوافق عليهم (' + capDone.length + ')</div>' + capDone.map(capCard).join('') : '') +
@@ -5801,6 +5817,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       return;
     }
     if (act === 'capCorr') { S.capCorr = v || null; render(); return; }
+    if (act === 'adminCapVerify') { adminCapVerify(v); return; }
     if (act === 'lnAsk' && API.on) {
       var pcheck = store.profile || {};
       var nmChk = String(pcheck.name || '').trim();

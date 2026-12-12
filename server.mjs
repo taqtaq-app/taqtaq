@@ -140,6 +140,47 @@ async function getPhoto(captainId, kind) {
   }
   return db.photos[captainId + ':' + kind] || null;
 }
+/* صور البطاقة والرخصة بتتاخد للتحقق بس. أول ما القرار يتاخد (موافقة أو رفض)
+   الصور بتتمسح من التخزين، والسجل بيفضل فيه إن الكابتن اتأكد منه ومتى.
+   مفيش نسخة من الصورة بتفضل في أي مكان بعد كده. */
+async function clearPhotos(captainId) {
+  let n = 0;
+  if (pool) {
+    const r = await pool.query('delete from taqtaq_photo where captain_id = $1', [captainId]);
+    n = r.rowCount || 0;
+  } else {
+    for (const k of Object.keys(db.photos || {})) if (k.indexOf(captainId + ':') === 0) { delete db.photos[k]; n++; }
+    save();
+  }
+  return n;
+}
+async function photoKinds(captainId) {
+  if (pool) {
+    const r = await pool.query('select kind from taqtaq_photo where captain_id = $1', [captainId]);
+    return r.rows.map((x) => x.kind);
+  }
+  return Object.keys(db.photos || {}).filter((k) => k.indexOf(captainId + ':') === 0).map((k) => k.split(':')[1]);
+}
+/* جرد بسيط لصاحب المشروع: أي سجل كابتن لسه فيه صورة، عشان ما يتراكمش صور في السكات. */
+async function photosAudit() {
+  const out = [];
+  if (pool) {
+    const r = await pool.query('select captain_id, kind from taqtaq_photo order by captain_id');
+    const by = {};
+    for (const row of r.rows) { by[row.captain_id] = by[row.captain_id] || []; by[row.captain_id].push(row.kind); }
+    for (const id of Object.keys(by)) out.push({ id, kinds: by[id], exists: !!db.captains[id] });
+    return out;
+  }
+  const by = {};
+  for (const k of Object.keys(db.photos || {})) {
+    const i = k.indexOf(':');
+    const id = k.slice(0, i), kind = k.slice(i + 1);
+    by[id] = by[id] || []; by[id].push(kind);
+  }
+  for (const id of Object.keys(by)) out.push({ id, kinds: by[id], exists: !!db.captains[id] });
+  return out;
+}
+
 /* أي كابتن قديم لسه بصور جوه المستند: ننقلهم مرة واحدة عند التشغيل. */
 async function migratePhotos() {
   let moved = 0;
@@ -1310,6 +1351,12 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { captain: cap.id, subs: subs.length, results });
     }
 
+    /* جرد الصور: مين لسه فيه صورة متخزنة، عشان صاحب المشروع يتأكد إن مفيش صور بتتراكم. */
+    if (p === '/api/admin/photos' && req.method === 'GET') {
+      if (!adminOk(req, url)) return json(res, 401, { error: 'مش مصرح' });
+      const rows = await photosAudit();
+      return json(res, 200, { photos: rows, total: rows.reduce((n, r) => n + r.kinds.length, 0) });
+    }
     if (p === '/api/captains' && req.method === 'GET') {
       const all = Object.values(db.captains);
       if (adminOk(req, url)) {
@@ -1317,6 +1364,7 @@ const server = http.createServer(async (req, res) => {
           id: c.id, name: c.name, phone: c.phone, plate: c.plate, zone: c.zone, corridor: c.corridor || '',
           rating: c.rating, status: c.status || 'approved', docType: c.docType || 'license', motor: c.motor || '', chassis: c.chassis || '',
           hasId: !!(c.hasIdPhoto || c.idPhoto), hasPlate: !!(c.hasPlatePhoto || c.platePhoto), hasInvoice: !!c.hasInvoicePhoto,
+          verified: !!c.verified, verifiedAt: c.verifiedAt || '', verifiedBy: c.verifiedBy || '', photosClearedAt: c.photosClearedAt || '',
           createdAt: c.createdAt, self: !!c.ownerAdminId,
           /* اشتراكات الإشعارات: عددها والجهاز اللي جاية منه، من غير اللينك نفسه
              (اللينك مفتاح، مش بيتعرض لحد) */
@@ -1331,7 +1379,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { captains: list });
     }
 
-    const cm = p.match(/^\/api\/captains\/([^/]+)\/(photo|approve|reject|delete)$/);
+    const cm = p.match(/^\/api\/captains\/([^/]+)\/(photo|approve|reject|verify|delete)$/);
     if (cm) {
       const cap = db.captains[cm[1]];
       if (!cap) return json(res, 404, { error: 'مفيش كابتن بالرقم ده' });
@@ -1363,13 +1411,35 @@ const server = http.createServer(async (req, res) => {
         await flush();
         return json(res, 200, { deleted: cap.id, by: who ? who.name : '' });
       }
+      /* التحقق: الكابتن اتشاف واتأكد منه، والصور اتشالت خلاص. مسموح للكابتن
+         المتوافق عليه من قبل كمان، عشان السجلات القديمة تتنضف. */
+      if (cm[2] === 'verify') {
+        cap.verified = true;
+        cap.verifiedAt = now();
+        cap.verifiedBy = who ? who.name : '';
+        if (!cap.status) cap.status = 'approved';
+        const cleared = await clearPhotos(cap.id);
+        cap.hasIdPhoto = false; cap.hasPlatePhoto = false; cap.hasInvoicePhoto = false;
+        cap.photosClearedAt = now();
+        cap.photosClearedCount = cleared;
+        save();
+        await flush();
+        return json(res, 200, { captain: { id: cap.id, name: cap.name, status: cap.status, verified: true, verifiedAt: cap.verifiedAt }, photosCleared: cleared });
+      }
       cap.status = cm[2] === 'approve' ? 'approved' : 'rejected';
       cap.decidedAt = now();
       cap.decidedBy = who ? who.name : '';
       cap.decidedVia = who ? who.via : '';
       cap.reason = String(b.reason || '');
+      if (cm[2] === 'approve') { cap.verified = true; cap.verifiedAt = now(); cap.verifiedBy = who ? who.name : ''; }
+      /* القرار خلص: الصور مالهاش لازمة بعد كده، وبتتمسح على طول. */
+      const cleared = await clearPhotos(cap.id);
+      cap.hasIdPhoto = false; cap.hasPlatePhoto = false; cap.hasInvoicePhoto = false;
+      cap.photosClearedAt = now();
+      cap.photosClearedCount = cleared;
+      save();
       await flush();
-      return json(res, 200, { captain: { id: cap.id, name: cap.name, status: cap.status } });
+      return json(res, 200, { captain: { id: cap.id, name: cap.name, status: cap.status, verified: !!cap.verified, verifiedAt: cap.verifiedAt || '' }, photosCleared: cleared });
     }
 
 
