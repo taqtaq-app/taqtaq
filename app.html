@@ -1309,11 +1309,11 @@ body{
 .fx .crroute .dot{width:6px;height:6px;border-radius:50%;background:#0E6B63;flex:0 0 auto;opacity:.55}
 .fx .crroute .dash{flex:1 1 auto;height:1px;min-width:10px;background:repeating-linear-gradient(90deg,#D6CAB6 0 3px,transparent 3px 6px)}
 .fx .crmeta{font-size:10.5px;color:#9a9284;margin-top:8px;font-weight:700}
-.fx .stop{display:flex;align-items:center;gap:12px;width:100%;text-align:right;background:#fff;border:1px solid #E7DFD2;border-radius:14px;padding:10px 12px;margin-bottom:8px;cursor:pointer;transition:transform .12s ease}
+.fx .stop{display:flex;align-items:center;gap:12px;width:100%;text-align:right;background:#fff;border:1px solid #E7DFD2;border-radius:16px;padding:14px 13px;margin-bottom:10px;cursor:pointer;transition:transform .12s ease}
 .fx .stop:active{transform:scale(.985)}
 .fx .stop .si{width:26px;height:26px;border-radius:9px;background:#F1EAE0;color:#6b6255;font-size:12px;font-weight:800;display:grid;place-items:center;flex:0 0 auto}
-.fx .stop .sn{font-size:15.5px;font-weight:700;flex:1 1 auto;min-width:0}
-.fx .stop .sf{font-size:14.5px;font-weight:800;color:#0E6B63;white-space:nowrap}
+.fx .stop .sn{font-size:16.5px;font-weight:800;line-height:1.35;flex:1 1 auto;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.fx .stop .sf{font-size:15px;font-weight:800;color:#0E6B63;white-space:nowrap;flex:0 0 auto;margin-inline-start:auto}
 .fx .stop.on{border:2px solid #0E6B63;background:#E7F1EF;padding:9px 11px}
 .fx .stop.on .si{background:#0E6B63;color:#fff}
 .fx .stop.on .sf{color:#0A4F49}
@@ -4054,19 +4054,29 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
 
   function lineStops() {
     var c = corrOf(S.line && S.line.corridor) || curLine().corridors[0];
+    var st = standOfCorr(c.id) || curLine();
+    var n = (c.stops || []).length;
     var rows = c.stops.map(function (s, i) {
       return '<button class="stop" data-act="lnStop" data-v="' + i + '">' +
         '<span class="si">' + (i + 1) + '</span>' +
         '<span class="sn">' + s.name + '</span>' +
         '<span class="sf">' + fareTxt(stopFare(c, i)) + '</span></button>';
     }).join('');
-    return '<div class="scr">' + topbar(c.name) +
-      '<div style="flex:1;overflow-y:auto;padding:14px 14px 20px">' +
-      '<div class="corrhead"><div class="ch1">' + (standOfCorr(c.id) || curLine()).station + ' ← ' + c.name + '</div>' +
-      '<div class="muted">' + (c.road ? 'على ' + c.road + ' · ' : '') + 'المواقف: ' + c.stops.map(function (x) { return x.name; }).join(' · ') + '</div></div>' +
-      '<div class="h2 mt12">بتنزل فين؟</div>' + rows +
-      '<button class="btn ghost sm mt12" data-act="station">رجّع للاتجاهات</button>' +
-      '</div></div>';
+    return '<div class="scr fx"><div class="wrap">' +
+      '<div class="hdr">' + fxBrand() +
+        '<div class="standbar"><span class="pin"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21.2s7-6.3 7-11.2a7 7 0 1 0-14 0c0 4.9 7 11.2 7 11.2Z"></path><circle cx="12" cy="9.9" r="2.5"></circle></svg></span>' +
+          '<b>' + st.station + '</b><button data-act="lnDirs">تغيير</button></div>' +
+        '<h1 class="q sm">' + c.name + '</h1>' +
+        '<p>اختار المحطة اللي بتنزل عندها. الأجرة ثابتة، مش بالكيلو.</p>' +
+      '</div>' +
+      '<div class="sheet"><div class="grab"></div>' +
+        '<div class="scroll">' +
+          '<div class="seclabel"><span>المحطات</span><span>' + fxCount(n, 'محطة واحدة', 'محطتين', 'محطات', 'محطة') + '</span></div>' +
+          rows +
+        '</div>' +
+        '<div class="sheetfoot">' + fxNote(true) + '<div class="vfoot">' + B.name + ' · اسكندرية والبحيرة</div></div>' +
+        bnav('station') +
+      '</div></div></div>';
   }
 
   function lineConfirm() {
@@ -5625,6 +5635,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       return;
     }
     if (act === 'lnCorr') { S.line.corridor = v; S.line.stop = null; go('lineStops'); return; }
+    if (act === 'lnDirs') { go('dirs'); return; }
     if (act === 'lnBackStops') { go('lineStops'); return; }
     if (act === 'lnStop') { S.line.stop = parseInt(v, 10) || 0; go('lineConfirm'); return; }
     if (act === 'station') { go('station'); return; }
