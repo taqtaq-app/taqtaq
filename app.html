@@ -4025,6 +4025,20 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         '<div class="scroll">' +
           (cur ? '<button class="curreq" data-act="lnWait"><b>' + cur.to + '</b><span>' + (LSTAT[cur.status] || cur.status) + '</span></button>' : '') +
           offerPill() +
+          (function () {
+            var rec = recentRows();
+            if (!rec.length) return '';
+            return '<div class="seclabel"><span>طلبته قبل كده</span><span>' + fxCount(rec.length, 'مشوار واحد', 'مشوارين', 'مشاوير', 'مشوار') + '</span></div>' +
+              rec.map(function (o) {
+                var st = standOfCorr(o.c.id) || curLine();
+                return '<button class="stand" data-act="recentGo" data-v="' + o.c.id + '|' + o.i + '">' +
+                  '<span class="ico home">' + fxPin() + '</span>' +
+                  '<span class="txt"><b class="nm">' + stopName(o.c, o.i) + '</b>' +
+                    '<span class="sub">من ' + st.station + ' · ' + o.c.name + '</span></span>' +
+                  '<span class="tail">' + (stopFare(o.c, o.i) != null ? '<span class="price">' + C.moneyShort(stopFare(o.c, o.i)) + '</span>' : '') + '<span class="go">‹</span></span>' +
+                '</button>';
+              }).join('');
+          })() +
           '<div class="seclabel"><span>المواقف الشغالة</span><span>' + fxCount(live.length, 'موقف واحد', 'موقفين', 'مواقف', 'موقف') + '</span></div>' +
           rows +
           (soon.length ? '<h2 class="sec">هيبدأ قريب</h2>' + soonRows : '') +
@@ -4225,6 +4239,40 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
   function clearRiderRide() {
     try { localStorage.removeItem('tt_rider_ride'); } catch (e) { }
   }
+
+  /* الراكب اللي بيرجع يطلب نفس المشوار: بنفتكر آخر ٣ مشاوير على الجهاز نفسه،
+     وبنعرضهم فوق المواقف بضغطة واحدة. مفيش حاجة بتتبعت للسيرفر. */
+  function recentList() {
+    try {
+      var a = JSON.parse(localStorage.getItem('tt_recent') || '[]');
+      return Array.isArray(a) ? a.filter(function (x) { return x && x.corridor; }) : [];
+    } catch (e) { return []; }
+  }
+  function recentSave(corridor, stop, toName) {
+    try {
+      var a = recentList().filter(function (x) { return !(x.corridor === corridor && x.to === toName); });
+      a.unshift({ corridor: corridor, stop: stop, to: toName, at: Date.now() });
+      localStorage.setItem('tt_recent', JSON.stringify(a.slice(0, 3)));
+    } catch (e) { }
+  }
+  function recentStopIdx(c, r) {
+    var list = (c && c.stops) || [];
+    for (var i = 0; i < list.length; i++) { if (list[i].name === r.to) return i; }
+    var n = parseInt(r.stop, 10);
+    return (n >= 0 && n < list.length) ? n : -1;
+  }
+  function recentRows() {
+    var out = [];
+    recentList().forEach(function (r) {
+      var c = corrOf(r.corridor);
+      if (!c) return;
+      var i = recentStopIdx(c, r);
+      if (i < 0) return;
+      out.push({ c: c, i: i });
+    });
+    return out;
+  }
+
   function restoreRiderRide() {
     if (!API.on) return;
     var raw = null;
@@ -5700,6 +5748,19 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (act === 'mapTarget') { S.mapTarget = v === 'pickup' ? 'pickup' : 'dest'; render(); return; }
     if (act === 'openAdmin') { location.hash = '#admin'; go('admin'); adminMaybeLoad(); return; }
     if (act === 'lnWait') { go('lineWait'); return; }
+    if (act === 'recentGo') {
+      var rparts = String(v || '').split('|');
+      var rc = corrOf(rparts[0]);
+      var rstop = parseInt(rparts[1], 10);
+      if (rc && rstop >= 0) {
+        var rstand = standOfCorr(rc.id);
+        if (rstand) S.stand = rstand.id;
+        S.line = { corridor: rc.id, stop: rstop };
+        S.reqId = null;
+        go('lineConfirm');
+      }
+      return;
+    }
     if (act === 'capCorr') { S.capCorr = v || null; render(); return; }
     if (act === 'lnAsk' && API.on) {
       var pcheck = store.profile || {};
@@ -5717,6 +5778,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       }).then(function (j) {
         S.srv.rideId = j.ride.id; S.srv.token = j.riderToken; S.srv.ride = j.ride;
         S.reqId = j.ride.id;
+        recentSave(ac.id, (S.line && S.line.stop) || 0, astop);
         saveRiderRide();
         riderLive();
         go('lineWait');
