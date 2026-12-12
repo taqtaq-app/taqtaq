@@ -4836,10 +4836,6 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<div class="corrchips mt8">' + [['', 'كل الخطوط']].concat(allCorridors().map(function (c) { return [c.id, c.name]; })).map(function (x) {
         return '<button class="chip ' + (String(S2.corridor || '') === x[0] ? 'on' : '') + '" data-act="capLiveCorr" data-v="' + x[0] + '">' + x[1] + '</button>';
       }).join('') + '</div>' +
-      (S2.pushGone ? '<div class="gonecard">' +
-        '<b>الطلب اللي في الإشعار مش ليك خلاص.</b>' +
-        '<span>كابتن تاني اخده قبل ما توصل، أو عدّت الـ٣ دقايق. إنت لسه على ' + (corrName(S2.corridor) || 'كل الخطوط') + ' وجاهز للطلب اللي بعده.</span>' +
-        '<button class="btn sm mt8" data-act="capPushGoneOk">تمام، مستني الطلب الجاي</button></div>' : '') +
       (function () {
         var perm = (typeof Notification === 'undefined') ? 'unsupported' : Notification.permission;
         if (S2.pushOn) return '<div class="note mt12">الإشعارات شغالة — الطلب هيوصلك على الموبايل حتى لو الشاشة مقفولة.</div>';
