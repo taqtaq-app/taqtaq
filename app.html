@@ -5709,7 +5709,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
           ? '<div class="mt8"><button class="btn sm" data-act="adminCapOk" data-v="' + c.id + '">موافقة على الكابتن</button>' +
             '<button class="btn ghost sm mt8" data-act="adminCapNo" data-v="' + c.id + '">رفض</button></div>'
           : '<div class="mt8 muted">' + (c.status === 'approved' ? 'متوافق عليه' : 'مرفوض') +
-            (!c.verified && !c.self ? '<button class="btn sm mt8" data-act="adminCapVerify" data-v="' + c.id + '">تم التحقق ومسح الصور</button>' : '') +
+            (!c.verified ? '<button class="btn sm mt8" data-act="adminCapVerify" data-v="' + c.id + '">تم التحقق ومسح الصور</button>' : '') +
             (c.self ? '' : (g.delAsk === c.id
               ? '<div class="mt8"><b>تحذف السجل ده نهائي؟</b> الصور بتتشال معاه ومش هيرجع.' +
                 '<button class="btn sm mt8" data-act="adminCapDel" data-v="' + c.id + '">احذف نهائي</button>' +
