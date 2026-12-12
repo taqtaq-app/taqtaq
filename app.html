@@ -4943,7 +4943,9 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         '<div class="s">من ' + r.from + ' · ' + corrName(r.corridor) + ' · ' + (r.fareMode === 'agree' ? 'الأجرة بالاتفاق' : (r.fare == null ? '—' : C.moneyShort(r.fare))) + ' · ' + (r.riderName || 'راكب') + '</div>' +
         '<button class="btn accent sm mt8" data-act="capAcc" data-v="' + r.id + '">اقبل المشوار</button>' +
         '<button class="btn ghost sm mt8" data-act="capUnable" data-v="' + r.id + '">مش قادر أرد</button></div>';
-    }).join('') : '<div class="empty">مفيش طلبات على خطك دلوقتي. سيب الشاشة مفتوحة، أول طلب هيظهر هنا لوحده.</div>';
+    }).join('') : '<div class="empty">' + (S2.online === false
+      ? 'الاستقبال مقفول، فمفيش طلبات بتوصلك. افتحه من فوق، وأول طلب على خطك هيظهر هنا.'
+      : 'مفيش طلبات على خطك دلوقتي. سيب الشاشة مفتوحة، أول طلب هيظهر هنا لوحده.') + '</div>';
     var mineCard = '';
     if (mine && mine.status !== 'completed' && mine.status !== 'cancelled') {
       var nx = capNextAct(mine);
