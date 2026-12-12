@@ -4487,6 +4487,19 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     });
     esC.addEventListener('chat.msg', function () { chatIncoming(); });
   }
+  /* «متاح للطلبات»: حالة واحدة على سجل الكابتن على السيرفر.
+     الشاشة دي وصفحة تكتك صاحب المشروع بيقروا نفس الحالة ويكتبوها. */
+  function capSetAvail(on) {
+    if (!S.capS.token) return;
+    apiPost('/api/captain/avail', { token: S.capS.token, online: !!on }).then(function (j) {
+      S.capS.online = (j && j.online !== false);
+      if (!S.capS.online) { S.capS.rides = []; if (esC) { try { esC.close(); } catch (e) { } esC = null; } }
+      else captainLive();
+      showToast(S.capS.online ? 'الاستقبال اتفتح — الطلبات هتوصلك' : 'الاستقبال اتقفل — مش هيوصلك طلبات');
+      render();
+    }).catch(function (e) { showToast('مقدرتش أغير الحالة: ' + e.message); });
+  }
+
   /* الطلب اللي وصل على شاشة الكابتن بيتعلّم «شافه» على السيرفر مرة واحدة */
   var capSeenSent = {};
   function capMarkSeen() {
@@ -4506,7 +4519,19 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (!API.on || !adminTok()) { S.own.cap = null; return; }
     S.own.loading = true;
     apiGet('/api/owner/captain?adminToken=' + encodeURIComponent(adminTok()))
-      .then(function (j) { S.own.cap = j.captain || null; S.own.loading = false; S.own.err = ''; render(); })
+      .then(function (j) {
+        S.own.cap = j.captain || null;
+        S.own.loading = false; S.own.err = '';
+        /* «متاح للطلبات» بتتقرا من السجل نفسه، مش من مفتاح محلي */
+        if (S.own.cap) {
+          var onNow = (S.own.cap.online !== false);
+          var changed = (onNow !== S.own.avail);
+          S.own.avail = onNow;
+          if (onNow && changed) ownStream();
+          if (!onNow && changed) { ownStop(); S.own.incoming = []; }
+        }
+        render();
+      })
       .catch(function (e) { S.own.loading = false; S.own.err = (e && e.message) || ''; render(); });
   }
   function ownAdd() {
@@ -4525,6 +4550,16 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     }).catch(function (e) { S.own.loading = false; S.own.err = e.message; render(); });
   }
   function ownStop() { if (esO) { try { esO.close(); } catch (e) { } esO = null; } }
+  /* نفس الحالة اللي شاشة الكابتن بتقراها: بنكتبها على السجل بمفتاح صاحب المشروع */
+  function ownSetAvail(on) {
+    if (!S.own.cap || !adminTok()) return;
+    apiPost('/api/captain/avail', { adminToken: adminTok(), online: !!on }).then(function (j) {
+      S.own.avail = (j && j.online !== false);
+      if (S.own.avail) ownStream(); else { ownStop(); S.own.incoming = []; S.own.askOff = false; }
+      showToast(S.own.avail ? 'الاستقبال اتفتح — الطلبات هتوصلك' : 'الاستقبال اتقفل — مش هيوصلك طلبات');
+      render();
+    }).catch(function (e) { showToast('مقدرتش أغير الحالة: ' + e.message); });
+  }
   function ownStream() {
     ownStop();
     if (!API.on || !S.own.avail || !S.own.cap || !adminTok()) return;
@@ -4672,7 +4707,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<div class="muted">' + (corrName(cap.corridor) || 'كل الخطوط') + ' · «تكتك بتاعك» في قايمة الكباتن · مربوط بحسابك</div>' +
       '<div class="note mt12" style="display:flex;align-items:center;justify-content:space-between;gap:10px">' +
       '<span><b style="font-size:15px">متاح للطلبات</b><br><small class="muted">' +
-      (o.avail ? 'الطلبات اللي على خطك بتوصلك هنا على أي شاشة' : 'مقفول — مش هيوصلك طلبات') + '</small></span>' +
+      (o.avail ? 'الطلبات اللي على خطك بتوصلك هنا، وعلى شاشة الكابتن كمان' : 'مقفول — مش هيوصلك طلبات ولا إشعارات') + '</small></span>' +
       '<label class="sw"><input type="checkbox" data-act="ownAvail"' + (o.avail ? ' checked' : '') + '><span></span></label></div>' +
       (o.mine ? '<div class="reqcard ok mt12"><div class="rq-top"><span class="rq-t">مشوار شغال</span><span class="badge">' + capStatus(o.mine) + '</span></div>' +
         '<div class="s">' + sgEsc(o.mine.riderName || 'راكب') + ' · ' + sgEsc(o.mine.to || '') + '</div>' +
@@ -4801,6 +4836,13 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       var st = j.status || 'approved';
       if (j.name) S.capS.name = j.name;
       if (j.corridor) S.capS.corridor = j.corridor;
+      var onNow = (j.online !== false);
+      if (onNow !== S.capS.online) {
+        S.capS.online = onNow;
+        if (!onNow) { S.capS.rides = []; if (esC) { try { esC.close(); } catch (e) { } esC = null; } }
+        else if (st === 'approved') captainLive();
+        render();
+      }
       if (st === S.capS.status) return;
       S.capS.status = st;
       try { localStorage.setItem('tt_cap_status', st); } catch (e) { }
@@ -4912,7 +4954,10 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     }
     return '<div class="scr">' + topbar('شاشة الكابتن') +
       '<div style="flex:1;overflow-y:auto;padding:14px 14px 20px">' +
-      '<div class="stnfoot">شغال على ' + (corrName(S2.corridor) || 'كل الخطوط') + ' · ' + (S2.name || '') + '</div>' +
+      '<div class="stnfoot">' + (S2.online === false ? 'الاستقبال مقفول على ' : 'شغال على ') + (corrName(S2.corridor) || 'كل الخطوط') + ' · ' + (S2.name || '') + '</div>' +
+      (S2.token && capState === 'approved'
+        ? '<button class="btn ghost sm mt8" data-act="capAvail">' + (S2.online === false ? 'افتح الاستقبال' : 'اقفل الاستقبال') + '</button>'
+        : '') +
       (S2.pushGone ? '<div class="gonecard">' +
         '<b>الطلب اللي في الإشعار مش ليك خلاص.</b>' +
         '<span>كابتن تاني اخده قبل ما توصل، أو عدّت الـ٣ دقايق. إنت لسه على ' + (corrName(S2.corridor) || 'كل الخطوط') + ' وجاهز للطلب اللي بعده.</span>' +
@@ -5817,6 +5862,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       return;
     }
     if (act === 'capCorr') { S.capCorr = v || null; render(); return; }
+    if (act === 'capAvail') { capSetAvail(S.capS.online === false); return; }
     if (act === 'adminCapVerify') { adminCapVerify(v); return; }
     if (act === 'lnAsk' && API.on) {
       var pcheck = store.profile || {};
@@ -5914,8 +5960,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (act === 'ownCap') { go('ownCap'); ownLoad(); return; }
     if (act === 'ownCorr') { S.own.form.corridor = v || 'kafr'; render(); return; }
     if (act === 'ownAdd') { ownAdd(); return; }
-    if (act === 'ownAvail') { S.own.avail = !S.own.avail; ownStream(); if (!S.own.avail) { S.own.incoming = []; S.own.askOff = false; } render(); return; }
-    if (act === 'ownAvailOff') { S.own.avail = false; S.own.askOff = false; S.own.incoming = []; ownStop(); showToast('الاستقبال اتقفل'); return; }
+    if (act === 'ownAvail') { ownSetAvail(!S.own.avail); return; }
+    if (act === 'ownAvailOff') { ownSetAvail(false); return; }
     if (act === 'ownAskOffNo') { S.own.askOff = false; render(); return; }
     if (act === 'ownAccept') { ownAccept(v); return; }
     if (act === 'ownUnable') { ownUnable(v); return; }

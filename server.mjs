@@ -288,7 +288,10 @@ function offerTo(ride, capId) {
 function markDelivered(ride, capId) { offerTo(ride, capId); }
 function deliverToConnected(ride) {
   for (const c of [...clients]) {
-    if (c.role === 'captain' && c.captainId && sameCorridor(c, ride.corridor)) markDelivered(ride, c.captainId);
+    if (c.role !== 'captain' || !c.captainId || !sameCorridor(c, ride.corridor)) continue;
+    const cap = db.captains[c.captainId];
+    if (cap && cap.online === false) continue;
+    markDelivered(ride, c.captainId);
   }
 }
 
@@ -304,6 +307,8 @@ function onlineCaptains(corridor) {
     if (c.role !== 'captain' || !c.captainId) continue;
     const cap = db.captains[c.captainId];
     if (!cap || (cap.status || 'approved') !== 'approved') continue;
+    /* «متاح للطلبات» بقى حالة واحدة على السجل: الشاشة والتوكن والاستقبال كلهم بيقروا منها */
+    if (cap.online === false) continue;
     if (corridor && cap.corridor && cap.corridor !== corridor) continue;
     seen.add(cap.id);
   }
@@ -668,7 +673,7 @@ function createRide(input) {
   db.rides[id] = ride;
   save();
   deliverToConnected(ride);
-  broadcast('ride.created', publicRide(ride), (c) => sameCorridor(c, ride.corridor));
+  broadcast('ride.created', publicRide(ride), (c) => sameCorridor(c, ride.corridor) && !(db.captains[c.captainId] && db.captains[c.captainId].online === false));
   pushRideToCaptains(ride);   /* نفس الحدث على موبايل الكابتن وهو مقفول — مش بيغيّر التوزيع */
   return ride;
 }
@@ -808,6 +813,7 @@ async function pushRideToCaptains(ride) {
     if (!ride || ride.status !== 'requested') return;
     const v = ensureVapid();
     const caps = Object.values(db.captains).filter((c) => (c.status || 'approved') === 'approved'
+      && c.online !== false
       && subsOf(c.id).length && sameCorridor({ role: 'captain', corridor: c.corridor || '' }, ride.corridor));
     if (!caps.length) return;
     const payload = JSON.stringify({
@@ -972,7 +978,22 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, {
         status: cap.status || 'approved', name: cap.name, corridor: cap.corridor || '',
         plate: cap.plate || '', docType: cap.docType || 'license',
+        online: cap.online !== false,
       });
+    }
+
+    /* «متاح للطلبات»: حالة واحدة على سجل الكابتن، والكابتن أو صاحب المشروع
+       (بجلسته على تكتكه هو) بيقلبوها من أي شاشة. */
+    if (p === '/api/captain/avail' && req.method === 'POST') {
+      const b = await body(req);
+      const cap = captainFor(req, url, b);
+      if (!cap) return json(res, 401, { error: 'كابتن مش معروف' });
+      cap.online = !!b.online;
+      cap.availAt = now();
+      save();
+      await flush();
+      notifyWaiting();
+      return json(res, 200, { online: cap.online, at: cap.availAt });
     }
 
     /* مشاوير الكابتن نفسه وبس: التوكن بتاعه هو اللي بيحدد مين هو */
@@ -1209,7 +1230,7 @@ const server = http.createServer(async (req, res) => {
       const c = linkedCaptain(me);
       if (!c) return json(res, 200, { captain: null });
       return json(res, 200, {
-        captain: { id: c.id, name: c.name, plate: c.plate, corridor: c.corridor || '', zone: c.zone || '', status: c.status || 'approved', createdAt: c.createdAt },
+        captain: { id: c.id, name: c.name, plate: c.plate, corridor: c.corridor || '', zone: c.zone || '', status: c.status || 'approved', createdAt: c.createdAt, online: c.online !== false },
       });
     }
     if (p === '/api/owner/captain' && req.method === 'POST') {
@@ -1365,6 +1386,7 @@ const server = http.createServer(async (req, res) => {
           rating: c.rating, status: c.status || 'approved', docType: c.docType || 'license', motor: c.motor || '', chassis: c.chassis || '',
           hasId: !!(c.hasIdPhoto || c.idPhoto), hasPlate: !!(c.hasPlatePhoto || c.platePhoto), hasInvoice: !!c.hasInvoicePhoto,
           verified: !!c.verified, verifiedAt: c.verifiedAt || '', verifiedBy: c.verifiedBy || '', photosClearedAt: c.photosClearedAt || '',
+          online: c.online !== false, availAt: c.availAt || '',
           createdAt: c.createdAt, self: !!c.ownerAdminId,
           /* اشتراكات الإشعارات: عددها والجهاز اللي جاية منه، من غير اللينك نفسه
              (اللينك مفتاح، مش بيتعرض لحد) */
@@ -1623,7 +1645,7 @@ const server = http.createServer(async (req, res) => {
       if (role === 'captain' && capMe) notifyWaiting();
       sseSend(c, 'hello', { role, at: now() });
       if (role === 'captain') {
-        const openRides = Object.values(db.rides)
+        const openRides = (capMe.online === false) ? [] : Object.values(db.rides)
           .filter((r) => r.status === 'requested' && (!c.corridor || !r.corridor || r.corridor === c.corridor));
         openRides.forEach((r) => markDelivered(r, capMe.id));
         const open = openRides.map(publicRide);
