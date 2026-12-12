@@ -208,6 +208,7 @@ function captainSummary(list, capId, offersFrom) {
     const lines = {};
     for (const r of list) {
       if (at(r) < from) continue;
+      if (r.voided) continue;   /* مشوار تجربة اتشال من حساب الكابتن */
       if (r.status === 'completed') {
         done++; const f = Number(r.fare) || 0; cash += f;
         const k = r.corridor || '';
@@ -1091,8 +1092,18 @@ const server = http.createServer(async (req, res) => {
         }
         days.push(b);
       }
+      const rides = all
+        .slice()
+        .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+        .slice(0, 200)
+        .map((r) => ({
+          id: r.id, status: r.status, fare: r.fare, corridor: r.corridor || '',
+          captainId: r.captainId || '', riderName: r.riderName || '',
+          createdAt: r.createdAt, endedAt: r.endedAt || '', voided: !!r.voided,
+        }));
       return json(res, 200, {
         at: now(),
+        rides,
         days,
         totals: captainSummary(all, '__none__', all),
         captains: Object.values(perCap).sort((a, b) => b.all.cash - a.all.cash),
@@ -1463,6 +1474,20 @@ const server = http.createServer(async (req, res) => {
         await flush();
         return json(res, 200, { ride: publicRide(ride) });
       }
+    }
+
+    /* مشوار تجربة اتحسب على كابتن: بيتشال من حساباته، وسجله بيفضل موجود */
+    const vm = p.match(/^\/api\/admin\/rides\/([^/]+)\/void$/);
+    if (vm && req.method === 'POST') {
+      const b = await body(req);
+      if (!adminOk(req, url, b)) return json(res, 401, { error: 'مش مصرح' });
+      const r = db.rides[vm[1]];
+      if (!r) return json(res, 404, { error: 'مفيش مشوار بالرقم ده' });
+      r.voided = b && b.undo ? false : true;
+      r.voidedAt = r.voided ? now() : '';
+      r.voidedBy = r.voided ? (adminFrom(req, url, b) || {}).name || 'admin' : '';
+      save(); await flush();
+      return json(res, 200, { ok: true, ride: { id: r.id, voided: !!r.voided } });
     }
 
     /* ---- اقتراحات الخطوط: الراكب بيبعت، وصاحب المشروع بس بيراجع ---- */

@@ -781,6 +781,10 @@ body{
 .stepper .v{min-width:74px;text-align:center;font-weight:900;font-size:16px}
 
 /* عداد العرض على الرئيسية، وعلامة الموقف اللي سعره ناقص */
+.gonecard{margin-top:12px;background:#FDEEEE;border:1px solid #F3C2C2;border-radius:16px;padding:13px 14px;display:block}
+.gonecard b{display:block;font-size:15px;font-weight:900;color:#8a1f14}
+.gonecard span{display:block;font-size:12.5px;color:#6b4a45;margin-top:4px;line-height:1.6}
+.gonecard .btn{margin-top:9px;background:#8a1f14;color:#fff}
 .earncard{margin-top:12px;background:#fff;border:1px solid #E4D8C6;border-radius:16px;padding:13px 14px}
 .ec-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:13px;font-weight:800;color:#6b6255}
 .ec-top b{font-size:26px;font-weight:900;color:#0E6B63;letter-spacing:-.5px}
@@ -4333,6 +4337,12 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       .then(function (j) {
         var sm = (j && j.summary) || null;
         S.capS.earn = sm ? { today: sm.today || null, week: sm.week || null, at: Date.now() } : null;
+        /* الطلب اللي جاله إشعار بيه: لو مش في قايمة طلباته ولا مشواره، يبقى راح */
+        if (S.capS.pushRide) {
+          var list = (j && j.rides) || [];
+          var there = list.some(function (r) { return r.id === S.capS.pushRide && ['requested', 'accepted', 'arrived', 'started'].indexOf(r.status) >= 0; });
+          if (!there && !(S.capS.mine && S.capS.mine.id === S.capS.pushRide)) S.capS.pushGone = true;
+        }
         render();
       })
       .catch(function () { /* من غير نت: بيسيب اللي عنده زي ما هو */ });
@@ -4817,13 +4827,19 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     return '<div class="scr">' + topbar('شاشة الكابتن') +
       '<div style="flex:1;overflow-y:auto;padding:14px 14px 20px">' +
       '<div class="stnfoot">شغال على ' + (corrName(S2.corridor) || 'كل الخطوط') + ' · ' + (S2.name || '') + '</div>' +
+      (S2.pushGone ? '<div class="gonecard">' +
+        '<b>الطلب اللي في الإشعار مش ليك خلاص.</b>' +
+        '<span>كابتن تاني اخده قبل ما توصل، أو عدّت الـ٣ دقايق. إنت لسه على ' + (corrName(S2.corridor) || 'كل الخطوط') + ' وجاهز للطلب اللي بعده.</span>' +
+        '<button class="btn sm mt8" data-act="capPushGoneOk">تمام، مستني الطلب الجاي</button></div>' : '') +
       (mine ? '<div class="h2 mt12">مشوارك دلوقتي</div>' + mineCard : '') +
       capEarnCard() +
       '<div class="corrchips mt8">' + [['', 'كل الخطوط']].concat(allCorridors().map(function (c) { return [c.id, c.name]; })).map(function (x) {
         return '<button class="chip ' + (String(S2.corridor || '') === x[0] ? 'on' : '') + '" data-act="capLiveCorr" data-v="' + x[0] + '">' + x[1] + '</button>';
       }).join('') + '</div>' +
-      (S2.pushGone ? '<div class="note mt12"><b>الطلب ده خلص.</b> الإشعار اللي جالك كان لطلب اتاخد أو انتهت مدته (٣ دقايق). أول ما طلب جديد ييجي على خطك هيوصلك إشعار تاني.' +
-        '<button class="btn ghost sm mt8" data-act="capPushGoneOk">تمام</button></div>' : '') +
+      (S2.pushGone ? '<div class="gonecard">' +
+        '<b>الطلب اللي في الإشعار مش ليك خلاص.</b>' +
+        '<span>كابتن تاني اخده قبل ما توصل، أو عدّت الـ٣ دقايق. إنت لسه على ' + (corrName(S2.corridor) || 'كل الخطوط') + ' وجاهز للطلب اللي بعده.</span>' +
+        '<button class="btn sm mt8" data-act="capPushGoneOk">تمام، مستني الطلب الجاي</button></div>' : '') +
       (function () {
         var perm = (typeof Notification === 'undefined') ? 'unsupported' : Notification.permission;
         if (S2.pushOn) return '<div class="note mt12">الإشعارات شغالة — الطلب هيوصلك على الموبايل حتى لو الشاشة مقفولة.</div>';
@@ -5821,7 +5837,11 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (act === 'capMode') { go('capLive'); if (S.capS.token) { captainLive(); capStatusSync(); } return; }
     /* الإشعارات: الطلب بيتطلب من دوسة الكابتن على الزرار، مش من فتح الشاشة */
     if (act === 'capPushOn') { capPushAsk(); return; }
-    if (act === 'capPushGoneOk') { S.capS.pushGone = false; S.capS.pushRide = null; render(); return; }
+    if (act === 'capPushGoneOk') {
+      S.capS.pushGone = false; S.capS.pushRide = null; render();
+      showToast('تحت أمرك. أول طلب على خطك هيظهر هنا وهيجيلك إشعار.');
+      return;
+    }
     if (act === 'capDoc') { S.capS.reg.docType = v; S.capS.err = ''; render(); return; }
     if (act === 'capRegCorr') { S.capS.reg.corridor = v; render(); return; }
     if (act === 'capConsent') { S.capS.reg.consent = !S.capS.reg.consent; render(); return; }
