@@ -4200,7 +4200,9 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       (capName
         ? '<div class="capcard mt8"><div class="cc-top"><span class="cc-n">' + capName + '</span>' +
           (r.captain && r.captain.plate ? '<span class="cc-pl">تكتك ' + r.captain.plate + '</span>' : '') + '</div>' +
-          '<div class="cc-sub">' + (r.eta ? 'واصلك في حدود ' + r.eta + ' دقيقة' : 'الكابتن في السكة ناحيتك') + '</div>' +
+          '<div class="cc-sub">' + (r.status === 'arrived' ? 'الكابتن وصل الموقف ومستنيك'
+            : r.status === 'started' ? 'المشوار بدأ — إنت في السكة'
+            : (r.eta ? 'واصلك في حدود ' + r.eta + ' دقيقة' : 'الكابتن في السكة ناحيتك')) + '</div>' +
           (r.fareMode === 'agree' ? '<div class="cc-sub">الأجرة بالاتفاق مع الراكب</div>' : (r.fare == null ? '' : '<div class="cc-sub">الأجرة ' + C.moneyShort(r.fare) + ' كاش</div>')) +
           (['accepted', 'arrived', 'started'].indexOf(r.status) >= 0 ? chatBtn('ابعت للكابتن') : '') + '</div>'
         : (r.status === 'requested' && r.online === 0
