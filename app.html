@@ -4120,7 +4120,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         ? '<div class="note" style="font-weight:800;border-right:4px solid #F5B02E">مفيش كابتن على الخط ده دلوقتي. طلبك بيتسجل، وأول ما كابتن يفتح شاشة الكابتن على الخط ده هيشوفه على طول.</div>'
         : '') +
       '<div class="ticket">' +
-        '<div class="tk-row"><span class="tk-k">من</span><span class="tk-v">' + (standOfCorr(c.id) || curLine()).station + '<i>' + ((standOfCorr(c.id) || curLine()).area || '') + '</i></span></div>' +
+        '<div class="tk-row"><span class="tk-k">من</span><span class="tk-v">' + (standOfCorr(c.id) || curLine()).station + '<i>' + areaSub((standOfCorr(c.id) || curLine()).station, (standOfCorr(c.id) || curLine()).area) + '</i></span></div>' +
         '<div class="tk-row"><span class="tk-k">إلى</span><span class="tk-v">' + stop + '<i>' + c.name + (c.road ? ' · ' + c.road : '') + '</i></span></div>' +
       '</div>' +
       '<div class="priceline"><span class="pl">الأجرة</span><span class="pv' + (pf == null ? ' pending' : '') + '">' + fareTxt(pf) + '</span></div>' +
@@ -4160,7 +4160,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     return '<div class="scr">' + topbar('طلبك') +
       '<div style="flex:1;overflow-y:auto;padding:14px 14px 20px">' +
       '<div class="ticket">' +
-        '<div class="tk-row"><span class="tk-k">من</span><span class="tk-v">' + r.from + '<i>' + (((standOfCorr(r.corridor) || {}).area) || '') + '</i></span></div>' +
+        '<div class="tk-row"><span class="tk-k">من</span><span class="tk-v">' + r.from + '<i>' + areaSub(r.from, (standOfCorr(r.corridor) || {}).area) + '</i></span></div>' +
         '<div class="tk-row"><span class="tk-k">إلى</span><span class="tk-v">' + r.to + '<i>' + r.corridorName + '</i></span></div>' +
       '</div>' +
       '<div class="priceline"><span class="pl">الأجرة</span><span class="pv' + (r.fare == null ? ' pending' : '') + '">' + fareTxt(r.fare) + '</span></div>' +
@@ -4231,6 +4231,16 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     });
   }
   function corrName(id) { var c = corrOf(id); return c ? c.name : ''; }
+
+  /* السطر الصغير تحت اسم الموقف: مبيتكتبش لو اسم الموقف نفسه بيقوله
+     (مثال: «موقف عوايد ضيف» مش محتاج «عوايد ضيف» تحته تاني). */
+  function areaSub(station, area) {
+    var a = String(area || '').trim();
+    var st = String(station || '').trim();
+    if (!a) return '';
+    if (st && (st.indexOf(a) >= 0 || a.indexOf(st) >= 0)) return '';
+    return a;
+  }
 
   /* ---- استرجاع الطلب بعد إعادة تحميل الصفحة ---- */
   function saveRiderRide() {
