@@ -5,7 +5,8 @@
       "namespace": "android_app",
       "package_name": "com.taqtaq.app",
       "sha256_cert_fingerprints": [
-        "68:8C:98:FD:A2:60:54:04:A8:57:E0:E6:58:59:E7:B8:F8:CB:3C:66:54:B0:65:E1:1F:4F:4F:45:B2:DF:3F:4E"
+        "68:8C:98:FD:A2:60:54:04:A8:57:E0:E6:58:59:E7:B8:F8:CB:3C:66:54:B0:65:E1:1F:4F:4F:45:B2:DF:3F:4E",
+        "BC:3D:48:A6:B8:05:71:AF:BA:5E:24:56:5B:5B:FA:81:86:7D:B0:63:62:0A:57:40:EA:57:63:6D:FD:B9:8D:B9"
       ]
     }
   }
