@@ -8,6 +8,12 @@ self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim(
 self.addEventListener('push', function (e) {
   var d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = {}; }
+  /* لو التطبيق مفتوح: نقوله إن فيه طلب جديد بدل ما يستنى اللفة الجاية */
+  try {
+    e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+      list.forEach(function (c) { try { c.postMessage({ type: 'tt-push', payload: d }); } catch (err) { } });
+    }));
+  } catch (err) { }
   var title = d.title || 'طلب جديد على خطك';
   var body = d.body || '';
   var url = d.url || '/?captain=1';

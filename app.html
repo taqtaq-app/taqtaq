@@ -4946,6 +4946,16 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       render();
     }).catch(function () { /* مفيش نت: بنحاول تاني في اللفة اللي بعدها */ });
   }
+  /* إشعار وصل والتطبيق مفتوح: بنحدّث شاشة الكابتن على طول بدل ما نستنى اللفة الجاية */
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', function (ev) {
+      var d = ev && ev.data;
+      if (!d || d.type !== 'tt-push') return;
+      window.__lastPush = d.payload || null;
+      if (S && S.screen === 'capLive' && S.capS && S.capS.token) captainLive();
+    });
+  }
+
   function capStatusEnsure(on) {
     if (!on) { capStatusStop(); return; }
     if (!capStatusTimer) capStatusTimer = setInterval(capStatusSync, 8000);
