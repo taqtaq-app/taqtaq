@@ -4568,6 +4568,19 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
   }
   /* «متاح للطلبات»: حالة واحدة على سجل الكابتن على السيرفر.
      الشاشة دي وصفحة تكتك صاحب المشروع بيقروا نفس الحالة ويكتبوها. */
+  /* الكابتن بيبعت مكانه مرة واحدة وهو على شاشته، عشان الطلب الجديد يوريه بعيد عنه قد إيه.
+     مرة واحدة بس، ومن غير أي متابعة وهو مش في مشوار. */
+  var capLocAsked = false;
+  function capLocateOnce() {
+    if (capLocAsked || !navigator.geolocation) return;
+    if (S.capS.lat != null && S.capS.lon != null) return;
+    capLocAsked = true;
+    navigator.geolocation.getCurrentPosition(function (p) {
+      S.capS.lat = p.coords.latitude; S.capS.lon = p.coords.longitude;
+      render();
+    }, function () { capLocAsked = false; }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 120000 });
+  }
+
   function capSetAvail(on) {
     if (!S.capS.token) return;
     apiPost('/api/captain/avail', { token: S.capS.token, online: !!on }).then(function (j) {
@@ -5513,6 +5526,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
 
   function afterRender() {
     if (S.screen === 'station') loadSuggCount();
+    if (S.screen === 'capLive' && S.capS && S.capS.token && (S.capS.status || 'approved') === 'approved') capLocateOnce();
     var slot = root.querySelector('#mapslot');
     if (slot && !window.L && window.__TT.map && window.__TT.map.loadLeaflet) {
       window.__TT.map.loadLeaflet(function () { render(); });
