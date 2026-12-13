@@ -1204,6 +1204,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
 
   window.__TT = window.__TT || {};
   window.__TT.map = {
+    loadLeaflet: loadLeaflet,
     mount: mount,
     setPoints: setPoints,
     setCaptain: setCaptain,
@@ -4259,9 +4260,9 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
   function afterRender() {
     if (S.screen === 'station') loadSuggCount();
     var slot = root.querySelector('#mapslot');
-    if (slot && !window.L) {
+    if (slot && !window.L && window.__TT.map && window.__TT.map.loadLeaflet) {
       /* شاشة فيها خريطة: بنجيب المكتبة وبعدين نرسم تاني */
-      loadLeaflet(function () { render(); });
+      window.__TT.map.loadLeaflet(function () { render(); });
     }
     if (slot && window.__TT.map && window.L) {
       window.__TT.map.onTileFail = function () {
