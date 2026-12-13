@@ -18,8 +18,12 @@ self.addEventListener('push', function (e) {
     badge: '/icon-192.png',
     tag: tag,
     renotify: true,
+    /* طلب مشوار بيفضل على الشاشة لحد ما الكابتن يتصرف، مش يختفي لوحده */
+    requireInteraction: !!d.rideId,
+    vibrate: d.rideId ? [180, 90, 180] : undefined,
     dir: 'rtl',
     lang: 'ar',
+    timestamp: Date.now(),
     data: { url: url, rideId: d.rideId || null }
   }));
 });

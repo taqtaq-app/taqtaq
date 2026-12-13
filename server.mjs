@@ -838,9 +838,15 @@ async function pushRideToCaptains(ride) {
       && c.online !== false
       && subsOf(c.id).length && sameCorridor({ role: 'captain', corridor: c.corridor || '' }, ride.corridor));
     if (!caps.length) return;
+    /* نص الإشعار بيقول كل اللي الكابتن محتاجه قبل ما يفتح التطبيق:
+       راكب مستني في مكانه ولا من الموقف، الأجرة كام، ورايح فين. */
+    const money = (typeof ride.fare === 'number') ? (ride.fare + ' ج.م') : '';
+    const body = ride.pickupKind === 'rider'
+      ? 'راكب مستنيك في موقعه · إلى ' + (ride.to || '') + (money ? ' · ' + money : '')
+      : (ride.from || '') + ' ← ' + (ride.to || '') + (money ? ' · ' + money : '');
     const payload = JSON.stringify({
       title: 'طلب جديد على خطك',
-      body: (ride.from || '') + ' ← ' + (ride.to || ''),
+      body: body,
       rideId: ride.id,
       tag: 'tt-' + ride.id,
       url: '/?captain=1&ride=' + encodeURIComponent(ride.id),
@@ -1392,6 +1398,39 @@ const server = http.createServer(async (req, res) => {
         }
       }
       return json(res, 200, { captain: cap.id, subs: subs.length, results });
+    }
+
+    /* تجربة إشعار لكابتن معيّن: بتبعت رسالة تجربة وترجّع نتيجة كل اشتراك،
+       عشان نعرف الإشعار واصل ولا لأ من غير ما نكلم صاحب المشروع. */
+    if (p === '/api/admin/push-test' && req.method === 'POST') {
+      const b = await body(req);
+      if (!adminOk(req, url, b)) return json(res, 401, { error: 'مش مصرح' });
+      const cap = db.captains[String(b.captainId || '')];
+      if (!cap) return json(res, 404, { error: 'مفيش كابتن بالرقم ده' });
+      const subs = subsOf(cap.id);
+      if (!subs.length) return json(res, 200, { captainId: cap.id, subs: 0, results: [] });
+      ensureVapid();
+      const out = [];
+      const payload = JSON.stringify({
+        title: 'إشعار تجربة',
+        body: 'دي تجربة إشعارات — لو وصلتك يبقى الإشعارات شغالة.',
+        tag: 'tt-test-' + Date.now(),
+        url: '/?captain=1',
+      });
+      for (const sub of subs) {
+        let host = '';
+        try { host = new URL(sub.endpoint).host; } catch (e) { host = 'bad-endpoint'; }
+        try {
+          const r = await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, payload, { TTL: 60, urgency: 'high' });
+          out.push({ host, status: (r && r.statusCode) || 201, ok: true });
+        } catch (e) {
+          const code = Number(e && e.statusCode) || 0;
+          out.push({ host, status: code, ok: false, error: String(e && e.message || '').slice(0, 120) });
+          if (code === 404 || code === 410) await dropPushSub(cap, sub.endpoint);
+        }
+      }
+      await flush();
+      return json(res, 200, { captainId: cap.id, subs: subs.length, results: out });
     }
 
     /* جرد الصور: مين لسه فيه صورة متخزنة، عشان صاحب المشروع يتأكد إن مفيش صور بتتراكم. */
