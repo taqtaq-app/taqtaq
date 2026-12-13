@@ -1597,11 +1597,28 @@ const server = http.createServer(async (req, res) => {
       if (!adminOk(req, url, b)) return json(res, 401, { error: 'مش مصرح' });
       const r = db.rides[vm[1]];
       if (!r) return json(res, 404, { error: 'مفيش مشوار بالرقم ده' });
-      r.voided = b && b.undo ? false : true;
+      const undo = !!(b && b.undo);
+      r.voided = !undo;
       r.voidedAt = r.voided ? now() : '';
       r.voidedBy = r.voided ? (adminFrom(req, url, b) || {}).name || 'admin' : '';
+      /* مشوار لسه مفتوح: بيتقفل كمان، عشان ما يفضلش طلب تجربة قاعد على شاشة أي كابتن */
+      if (r.voided && ['requested', 'accepted', 'arrived', 'started'].indexOf(r.status) >= 0) {
+        r.voidPrevStatus = r.status;
+        r.status = 'cancelled';
+        r.cancelledBy = 'admin';
+        r.endedAt = now();
+        r.updatedAt = now();
+        r.history = Array.isArray(r.history) ? r.history : [];
+        r.history.push({ status: 'cancelled', at: now(), by: 'admin' });
+      } else if (undo && r.voidPrevStatus) {
+        r.status = r.voidPrevStatus;
+        delete r.voidPrevStatus;
+        r.endedAt = '';
+        r.updatedAt = now();
+      }
       save(); await flush();
-      return json(res, 200, { ok: true, ride: { id: r.id, voided: !!r.voided } });
+      broadcast('ride.updated', publicRide(r), (c) => c.role === 'captain' && sameCorridor(c, r.corridor));
+      return json(res, 200, { ok: true, ride: { id: r.id, voided: !!r.voided, status: r.status } });
     }
 
     /* ---- اقتراحات الخطوط: الراكب بيبعت، وصاحب المشروع بس بيراجع ---- */
