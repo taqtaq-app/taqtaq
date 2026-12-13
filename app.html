@@ -5019,6 +5019,9 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var rows = list.length ? list.map(function (r) {
       var secs = Math.max(0, Math.round((Date.now() - Date.parse(r.createdAt)) / 1000));
       return '<div class="reqcard"><div class="rq-top"><span class="rq-t">' + r.to + '</span><span class="rq-cd">' + secs + ' ث</span></div>' +
+        ((r.pickupKind === 'rider' && r.pickup && S2.lat != null && S2.lon != null)
+          ? '<div class="s" style="font-weight:800">على بعد ' + fmtDist(C.haversine({ lat: S2.lat, lon: S2.lon }, { lat: r.pickup.lat, lon: r.pickup.lon })) + ' منك</div>'
+          : '') +
         '<div class="s">' + (r.pickupKind === 'rider' ? 'الراكب مستنيك في <b>موقع على الخريطة</b>' : 'من ' + r.from) + ' · ' + corrName(r.corridor) + ' · ' + (r.fareMode === 'agree' ? 'الأجرة بالاتفاق' : (r.fare == null ? '—' : C.moneyShort(r.fare))) + ' · ' + (r.riderName || 'راكب') + '</div>' +
         (r.pickupKind === 'rider' && r.pickupFee ? '<div class="s">أجرة المحطة ' + C.moneyShort(r.fareBase) + ' + زيادة استلام ' + C.moneyShort(r.pickupFee) + ' = ' + C.moneyShort(r.fare) + '</div>' : '') +
         (r.pickupKind === 'rider' && r.pickup ? '<a class="btn ghost sm mt8" target="_blank" rel="noopener" href="' + mapHref(r.pickup) + '">افتح موقع الراكب على الخريطة</a>' : '') +
@@ -5043,6 +5046,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       (S2.token && capState === 'approved'
         ? '<button class="btn ghost sm mt8" data-act="capAvail">' + (S2.online === false ? 'افتح الاستقبال' : 'اقفل الاستقبال') + '</button>'
         : '') +
+      '<div class="h2 mt12">' + (list.length ? 'طلب على خطك دلوقتي' : 'طلبات على خطك') + '</div>' + rows +
       (S2.pushGone ? '<div class="gonecard">' +
         '<b>الطلب اللي في الإشعار مش ليك خلاص.</b>' +
         '<span>كابتن تاني اخده قبل ما توصل، أو عدّت الـ٣ دقايق. إنت لسه على ' + (corrName(S2.corridor) || 'كل الخطوط') + ' وجاهز للطلب اللي بعده.</span>' +
@@ -5074,7 +5078,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '<div class="row2 mt12"><button class="btn ghost sm" data-act="capLogGo">سجل مشاويري</button>' +
       '<button class="btn ghost sm" data-act="capWalletGo">كاشي</button></div>' +
       (mine ? '' : '<div class="h2">مشواري</div><div class="empty">مفيش مشوار مفتوح.</div>') +
-      '<div class="h2">طلبات على خطك</div>' + rows +
+      '<div class="h2">مشاويرك وسجلّك</div>' +
       '<button class="btn ghost sm mt12" data-act="station">أنا راكب</button>' +
       '</div></div>';
   }
@@ -5432,8 +5436,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       } else {
         S.cap.last = { lat: lat, lon: lon };
       }
-      S.cap.lat = lat;
-      S.cap.lon = lon;
+      S.cap.lat = lat; S.capS.lat = lat;
+      S.cap.lon = lon; S.capS.lon = lon;
       S.cap.acc = p.coords.accuracy;
       if (S.cap.err) { S.cap.err = ''; render(); }
       capPaint();
