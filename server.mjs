@@ -347,6 +347,10 @@ function publicRide(r) {
     online: onlineCaptains(r.corridor),
     /* مفيش أرقام تليفون بتطلع للطرف التاني: الراكب والكابتن بيتكلموا جوّه التطبيق */
     chatOpen: liveOn(r),
+    /* نقطة الاستلام: موقع الراكب اللي بعته بنفسه، أو الموقف لو طلب من الموقف */
+    pickup: r.pickup || null,
+    pickupKind: r.pickupKind || 'stand',
+    pickupLabel: r.pickupLabel || '',
     etaMin: r.etaMin || null,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
@@ -659,8 +663,13 @@ function createRide(input) {
     option: String(input.option || 'normal'),
     riderName: String(input.riderName || 'راكب').trim(),
     riderPhone: normPhone(input.riderPhone),
-    /* مشوار الخط بيبدأ من الموقف: إحداثيات موقف عوايد ضيف اللي بعتها صاحب المشروع */
-    pickup: input.pickup || STATION,
+    /* مشوار الخط بيبدأ من الموقف: إحداثيات موقف عوايد ضيف اللي بعتها صاحب المشروع.
+       لو الراكب بعت موقعه هو («تعالي موقعي»)، بنحتفظ بنقطته هو والكابتن بيشوفها. */
+    pickup: (input.pickupKind === 'rider' && input.pickup && isFinite(input.pickup.lat) && isFinite(input.pickup.lon))
+      ? { lat: Number(input.pickup.lat), lon: Number(input.pickup.lon) }
+      : STATION,
+    pickupKind: (input.pickupKind === 'rider' && input.pickup && isFinite(input.pickup.lat) && isFinite(input.pickup.lon)) ? 'rider' : 'stand',
+    pickupLabel: String(input.pickupLabel || '').slice(0, 80),
     dest: input.dest || null,
     captainId: null,
     riderToken: token(),

@@ -4042,6 +4042,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
           '<div class="seclabel"><span>المواقف الشغالة</span><span>' + fxCount(live.length, 'موقف واحد', 'موقفين', 'مواقف', 'موقف') + '</span></div>' +
           rows +
           (soon.length ? '<h2 class="sec">هيبدأ قريب</h2>' + soonRows : '') +
+          '<div class="seclabel"><span>مش واقف في موقف؟</span><span>الكابتن يجيلك</span></div>' +
+          '<button class="btn accent" data-act="comeOpen">تعالي موقعي</button>' +
           '<button class="ghostline" data-act="suggest">فيه موقف ناقص؟ اقترحه</button>' +
         '</div>' +
         '<div class="sheetfoot">' + fxNote(false) + '<div class="vfoot">' + B.name + ' · اسكندرية والبحيرة</div></div>' +
@@ -4108,6 +4110,63 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       '</div></div></div>';
   }
 
+  /* «تعالي موقعي»: الراكب بيبعت مكانه هو، والكابتن بيشوف النقطة على الخريطة.
+     الأجرة زي ما هي مطبوعة للمحطة اللي هو نازل عندها. */
+  /* لينك خرايط للنقطة اللي الراكب بعتها — بيفتح على جوجل ماب في أي متصفح */
+  function mapHref(p) {
+    var la = Number(p && p.lat), lo = Number(p && p.lon);
+    if (!isFinite(la) || !isFinite(lo)) return '#';
+    return 'https://www.google.com/maps/search/?api=1&query=' + la.toFixed(6) + ',' + lo.toFixed(6);
+  }
+
+  function nearestStandTo(loc) {
+    var best = null;
+    stands().forEach(function (line) {
+      if (line.soon || !line.coords || !(line.corridors || []).length) return;
+      var d = C.haversine(loc.lat, loc.lon, line.coords.lat, line.coords.lon);
+      if (!best || d < best.km) best = { line: line, km: d };
+    });
+    return best;
+  }
+  function fmtDist(km) {
+    if (km == null) return '';
+    return km < 1 ? Math.round(km * 1000) + ' م' : km.toFixed(1) + ' كم';
+  }
+  function comeScreen() {
+    var c = S.come || (S.come = { loc: null, err: '', busy: false });
+    var near = c.loc ? nearestStandTo(c.loc) : null;
+    var body = '';
+    if (!c.loc) {
+      body = '<div class="note" style="font-weight:800">الكابتن بيجي يستناك في المكان اللي انت فيه. دوس «استخدم موقعي» وابعت مكانك، وبعدها اختار بتنزل فين.</div>' +
+        '<button class="btn accent mt8" data-act="comeLoc">' + (c.busy ? 'بنجيب موقعك…' : 'استخدم موقعي') + '</button>' +
+        '<button class="btn ghost sm mt8" data-act="station">أنا واقف في موقف</button>' +
+        (c.err ? '<div class="note mt8" style="color:#b3261e">' + sgEsc(c.err) + '</div>' : '');
+    } else {
+      body = '<div class="note" style="font-weight:800;border-right:4px solid #0E6B63">موقعك اتسجل. أقرب موقف ليك: ' + near.line.station + ' · على بعد ' + fmtDist(near.km) + '</div>' +
+        '<button class="btn ghost sm mt8" data-act="comeLoc">حدّث موقعي</button>' +
+        '<div class="seclabel"><span>رايح فين؟</span><span>اختار المحطة اللي بتنزل عندها</span></div>' +
+        (near.line.corridors || []).map(function (corr) {
+          return '<div class="seclabel" style="margin-top:10px"><span>' + corr.name + '</span><span>' + fxCount((corr.stops || []).length, 'محطة واحدة', 'محطتين', 'محطات', 'محطة') + '</span></div>' +
+            (corr.stops || []).map(function (st, i) {
+              return '<button class="stop" data-act="comeStop" data-v="' + corr.id + '|' + i + '">' +
+                '<span class="si">' + (i + 1) + '</span>' +
+                '<span class="sn">' + st.name + '</span>' +
+                '<span class="sf">' + fareTxt(stopFare(corr, i)) + '</span></button>';
+            }).join('');
+        }).join('');
+    }
+    return '<div class="scr fx"><div class="wrap">' +
+      '<div class="hdr">' + fxBrand() +
+        '<h1 class="q">تعالي <em>موقعي</em></h1>' +
+        '<p>الكابتن يجي يستناك في المكان اللي انت فيه، والأجرة زي ما هي مطبوعة للمحطة.</p>' +
+      '</div>' +
+      '<div class="sheet"><div class="grab"></div>' +
+        '<div class="scroll">' + body + '</div>' +
+        '<div class="sheetfoot">' + fxNote(true) + '<div class="vfoot">' + B.name + ' · اسكندرية والبحيرة</div></div>' +
+        bnav('station') + menuSheet() +
+      '</div></div></div>';
+  }
+
   function lineConfirm() {
     var c = corrOf(S.line && S.line.corridor) || curLine().corridors[0];
     var stop = stopName(c, (S.line && S.line.stop) || 0);
@@ -4120,13 +4179,14 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         ? '<div class="note" style="font-weight:800;border-right:4px solid #F5B02E">مفيش كابتن على الخط ده دلوقتي. طلبك بيتسجل، وأول ما كابتن يفتح شاشة الكابتن على الخط ده هيشوفه على طول.</div>'
         : '') +
       '<div class="ticket">' +
-        '<div class="tk-row"><span class="tk-k">من</span><span class="tk-v">' + (standOfCorr(c.id) || curLine()).station + '<i>' + areaSub((standOfCorr(c.id) || curLine()).station, (standOfCorr(c.id) || curLine()).area) + '</i></span></div>' +
+        '<div class="tk-row"><span class="tk-k">من</span><span class="tk-v">' + (S.pickupPoint ? 'موقعك على الخريطة' : (standOfCorr(c.id) || curLine()).station) + '<i>' + (S.pickupPoint ? 'الكابتن هيجي يستناك هناك' : areaSub((standOfCorr(c.id) || curLine()).station, (standOfCorr(c.id) || curLine()).area)) + '</i></span></div>' +
         '<div class="tk-row"><span class="tk-k">إلى</span><span class="tk-v">' + stop + '<i>' + c.name + (c.road ? ' · ' + c.road : '') + '</i></span></div>' +
       '</div>' +
       '<div class="priceline"><span class="pl">الأجرة</span><span class="pv' + (pf == null ? ' pending' : '') + '">' + fareTxt(pf) + '</span></div>' +
       (pf == null
         ? '<div class="stnfoot">سعر الاتجاه ده لسه بيتحدد. أول ما يوصل، هيظهر هنا رقم واحد ثابت للمشوار على الخط، ومش هيتحسب بالكيلو.</div>'
         : '<div class="stnfoot">أجرة ثابتة للموقف ده، مش بالكيلو. بتتدفع كاش للكابتن.</div>') +
+      (S.pickupPoint ? '<div class="note mt8" style="font-weight:800;border-right:4px solid #0E6B63">الكابتن بيجي يستناك في موقعك اللي بعته. الأجرة المطبوعة للمحطة دي، وأي زيادة على توصيل الباب بتتفق عليها مع الكابتن على طول.</div>' : '') +
       '<div class="line"><span class="l">الدفع</span><span>كاش للكابتن</span></div>' +
       '<div class="line"><span class="l">الانتظار</span><span>الكابتن بيستناك في الموقف</span></div>' +
       '<div class="h2 mt12">اسمك وموبايلك</div>' +
@@ -4942,7 +5002,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var rows = list.length ? list.map(function (r) {
       var secs = Math.max(0, Math.round((Date.now() - Date.parse(r.createdAt)) / 1000));
       return '<div class="reqcard"><div class="rq-top"><span class="rq-t">' + r.to + '</span><span class="rq-cd">' + secs + ' ث</span></div>' +
-        '<div class="s">من ' + r.from + ' · ' + corrName(r.corridor) + ' · ' + (r.fareMode === 'agree' ? 'الأجرة بالاتفاق' : (r.fare == null ? '—' : C.moneyShort(r.fare))) + ' · ' + (r.riderName || 'راكب') + '</div>' +
+        '<div class="s">' + (r.pickupKind === 'rider' ? 'الراكب مستنيك في <b>موقع على الخريطة</b>' : 'من ' + r.from) + ' · ' + corrName(r.corridor) + ' · ' + (r.fareMode === 'agree' ? 'الأجرة بالاتفاق' : (r.fare == null ? '—' : C.moneyShort(r.fare))) + ' · ' + (r.riderName || 'راكب') + '</div>' +
+        (r.pickupKind === 'rider' && r.pickup ? '<a class="btn ghost sm mt8" target="_blank" rel="noopener" href="' + mapHref(r.pickup) + '">افتح موقع الراكب على الخريطة</a>' : '') +
         '<button class="btn accent sm mt8" data-act="capAcc" data-v="' + r.id + '">اقبل المشوار</button>' +
         '<button class="btn ghost sm mt8" data-act="capUnable" data-v="' + r.id + '">مش قادر أرد</button></div>';
     }).join('') : '<div class="empty">' + (S2.online === false
@@ -4953,6 +5014,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       var nx = capNextAct(mine);
       mineCard = '<div class="reqcard ok"><div class="rq-top"><span class="rq-t">' + mine.to + '</span><span class="badge">' + capStatus(mine) + '</span></div>' +
         '<div class="s">' + (mine.riderName || 'راكب') + ' · ' + (mine.fareMode === 'agree' ? 'الأجرة بالاتفاق' : (mine.fare == null ? '—' : C.moneyShort(mine.fare))) + ' · كاش</div>' +
+        (mine.pickupKind === 'rider' && mine.pickup ? '<a class="btn ghost sm mt8" target="_blank" rel="noopener" href="' + mapHref(mine.pickup) + '">افتح موقع الراكب على الخريطة</a>' : '') +
         chatBtn('ابعت للراكب') + trackBlock() +
         (nx ? '<button class="btn accent sm mt8" data-act="' + nx.act + '" data-v="' + mine.id + '">' + nx.label + '</button>' : '') + '</div>';
     }
@@ -5005,6 +5067,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       case 'dirs': return dirs();
       case 'lineStops': return lineStops();
       case 'lineConfirm': return lineConfirm();
+      case 'comeHere': return comeScreen();
       case 'lineWait': return lineWait();
       case 'capLive': return capLiveScreen();
       case 'ownCap': return ownCapScreen();
@@ -5139,6 +5202,23 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
   }
 
   /* ---------- geolocation permission state ---------- */
+
+  /* بنجيب موقع الراكب مرة واحدة عشان «تعالي موقعي». من غير متابعة في الخلفية. */
+  function comeLocate() {
+    var c = S.come || (S.come = { loc: null, err: '', busy: false });
+    if (!navigator.geolocation) { c.err = 'المتصفح ده مش بيدعم تحديد الموقع. اختار موقف بدل كده.'; render(); return; }
+    c.busy = true; c.err = ''; render();
+    navigator.geolocation.getCurrentPosition(function (p) {
+      c.busy = false;
+      c.loc = { lat: p.coords.latitude, lon: p.coords.longitude };
+      render();
+    }, function (e) {
+      c.busy = false;
+      c.err = (e && e.code === 1) ? 'محتاج إذن الموقع عشان نبعت مكانك للكابتن. من إعدادات المتصفح: الموقع ← السماح.'
+        : 'مش قادرين نجيب موقعك دلوقتي. جرّب تاني، أو اختار موقف من الشاشة.';
+      render();
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+  }
 
   function geoState() {
     if (!navigator.geolocation) return 'unsupported';
@@ -5852,6 +5932,21 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (act === 'openAdmin') { location.hash = '#admin'; go('admin'); adminMaybeLoad(); return; }
     if (act === 'lnWait') { go('lineWait'); return; }
     if (act === 'shareTrip') { shareTripNow(); return; }
+    if (act === 'comeOpen') { S.come = { loc: null, err: '', busy: false }; go('comeHere'); return; }
+    if (act === 'comeLoc') { comeLocate(); return; }
+    if (act === 'comeStop') {
+      var cparts = String(v || '').split('|');
+      var cc = corrOf(cparts[0]);
+      var ci = parseInt(cparts[1], 10);
+      if (cc && ci >= 0 && S.come && S.come.loc) {
+        var cstand = standOfCorr(cc.id);
+        if (cstand) S.stand = cstand.id;
+        S.line = { corridor: cc.id, stop: ci };
+        S.pickupPoint = { lat: S.come.loc.lat, lon: S.come.loc.lon };
+        go('lineConfirm');
+      }
+      return;
+    }
     if (act === 'recentGo') {
       var rparts = String(v || '').split('|');
       var rc = corrOf(rparts[0]);
@@ -5878,12 +5973,16 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       var astop = stopName(ac, (S.line && S.line.stop) || 0);
       var aprof = store.profile || {};
       apiPost('/api/rides', {
-        from: (standOfCorr(ac.id) || curLine()).station, to: astop, corridor: ac.id, stop: astop,
+        from: S.pickupPoint ? 'موقعك' : (standOfCorr(ac.id) || curLine()).station, to: astop, corridor: ac.id, stop: astop,
         fare: stopFare(ac, (S.line && S.line.stop) || 0),
+        pickupKind: S.pickupPoint ? 'rider' : 'stand',
+        pickup: S.pickupPoint || undefined,
+        pickupLabel: S.pickupPoint ? 'موقعك' : '',
         riderName: nmChk, riderPhone: phChk
       }).then(function (j) {
         S.srv.rideId = j.ride.id; S.srv.token = j.riderToken; S.srv.ride = j.ride;
         S.reqId = j.ride.id;
+        S.pickupPoint = null;
         recentSave(ac.id, (S.line && S.line.stop) || 0, astop);
         saveRiderRide();
         riderLive();
