@@ -4182,11 +4182,16 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         '<div class="tk-row"><span class="tk-k">من</span><span class="tk-v">' + (S.pickupPoint ? 'موقعك على الخريطة' : (standOfCorr(c.id) || curLine()).station) + '<i>' + (S.pickupPoint ? 'الكابتن هيجي يستناك هناك' : areaSub((standOfCorr(c.id) || curLine()).station, (standOfCorr(c.id) || curLine()).area)) + '</i></span></div>' +
         '<div class="tk-row"><span class="tk-k">إلى</span><span class="tk-v">' + stop + '<i>' + c.name + (c.road ? ' · ' + c.road : '') + '</i></span></div>' +
       '</div>' +
-      '<div class="priceline"><span class="pl">الأجرة</span><span class="pv' + (pf == null ? ' pending' : '') + '">' + fareTxt(pf) + '</span></div>' +
+      '<div class="priceline"><span class="pl">' + (S.pickupPoint ? 'الإجمالي' : 'الأجرة') + '</span><span class="pv' + (pf == null ? ' pending' : '') + '">' + fareTxt(pf == null ? null : (pf + (S.pickupPoint ? 5 : 0))) + '</span></div>' +
+      (S.pickupPoint && pf != null
+        ? '<div class="line"><span class="l">الأجرة المكتوبة للمحطة</span><span>' + C.moneyShort(pf) + ' ج.م</span></div>' +
+          '<div class="line"><span class="l">زيادة الاستلام من موقعك</span><span>5 ج.م</span></div>' +
+          '<div class="line"><span class="l" style="font-weight:800">الإجمالي</span><span style="font-weight:800">' + C.moneyShort(pf + 5) + ' ج.م</span></div>'
+        : '') +
       (pf == null
         ? '<div class="stnfoot">سعر الاتجاه ده لسه بيتحدد. أول ما يوصل، هيظهر هنا رقم واحد ثابت للمشوار على الخط، ومش هيتحسب بالكيلو.</div>'
         : '<div class="stnfoot">أجرة ثابتة للموقف ده، مش بالكيلو. بتتدفع كاش للكابتن.</div>') +
-      (S.pickupPoint ? '<div class="note mt8" style="font-weight:800;border-right:4px solid #0E6B63">الكابتن بيجي يستناك في موقعك اللي بعته. الأجرة المطبوعة للمحطة دي، وأي زيادة على توصيل الباب بتتفق عليها مع الكابتن على طول.</div>' : '') +
+      (S.pickupPoint ? '<div class="note mt8" style="font-weight:800;border-right:4px solid #0E6B63">الكابتن بيجي يستناك في موقعك اللي بعته. زيادة الاستلام ٥ ج.م ثابتة مهما كانت المسافة، والإجمالي اللي فوق هو اللي بتدفعه كاش للكابتن.</div>' : '') +
       '<div class="line"><span class="l">الدفع</span><span>كاش للكابتن</span></div>' +
       '<div class="line"><span class="l">الانتظار</span><span>الكابتن بيستناك في الموقف</span></div>' +
       '<div class="h2 mt12">اسمك وموبايلك</div>' +
@@ -4250,7 +4255,8 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         '<div class="tk-row"><span class="tk-k">من</span><span class="tk-v">' + r.from + '<i>' + areaSub(r.from, (standOfCorr(r.corridor) || {}).area) + '</i></span></div>' +
         '<div class="tk-row"><span class="tk-k">إلى</span><span class="tk-v">' + r.to + '<i>' + r.corridorName + '</i></span></div>' +
       '</div>' +
-      '<div class="priceline"><span class="pl">الأجرة</span><span class="pv' + (r.fare == null ? ' pending' : '') + '">' + fareTxt(r.fare) + '</span></div>' +
+      '<div class="priceline"><span class="pl">' + (r.pickupFee ? 'الإجمالي' : 'الأجرة') + '</span><span class="pv' + (r.fare == null ? ' pending' : '') + '">' + fareTxt(r.fare) + '</span></div>' +
+      (r.pickupFee ? '<div class="line"><span class="l">منها زيادة استلام من موقعك</span><span>' + C.moneyShort(r.pickupFee) + ' ج.م</span></div>' : '') +
       liveBlock(r) +
       (r.status === 'completed'
         ? '<div class="note mt8" style="font-weight:800;border-right:4px solid #0E6B63">المشوار خلص. ' +
@@ -5003,6 +5009,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       var secs = Math.max(0, Math.round((Date.now() - Date.parse(r.createdAt)) / 1000));
       return '<div class="reqcard"><div class="rq-top"><span class="rq-t">' + r.to + '</span><span class="rq-cd">' + secs + ' ث</span></div>' +
         '<div class="s">' + (r.pickupKind === 'rider' ? 'الراكب مستنيك في <b>موقع على الخريطة</b>' : 'من ' + r.from) + ' · ' + corrName(r.corridor) + ' · ' + (r.fareMode === 'agree' ? 'الأجرة بالاتفاق' : (r.fare == null ? '—' : C.moneyShort(r.fare))) + ' · ' + (r.riderName || 'راكب') + '</div>' +
+        (r.pickupKind === 'rider' && r.pickupFee ? '<div class="s">أجرة المحطة ' + C.moneyShort(r.fareBase) + ' + زيادة استلام ' + C.moneyShort(r.pickupFee) + ' = ' + C.moneyShort(r.fare) + ' ج.م</div>' : '') +
         (r.pickupKind === 'rider' && r.pickup ? '<a class="btn ghost sm mt8" target="_blank" rel="noopener" href="' + mapHref(r.pickup) + '">افتح موقع الراكب على الخريطة</a>' : '') +
         '<button class="btn accent sm mt8" data-act="capAcc" data-v="' + r.id + '">اقبل المشوار</button>' +
         '<button class="btn ghost sm mt8" data-act="capUnable" data-v="' + r.id + '">مش قادر أرد</button></div>';
@@ -5014,6 +5021,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       var nx = capNextAct(mine);
       mineCard = '<div class="reqcard ok"><div class="rq-top"><span class="rq-t">' + mine.to + '</span><span class="badge">' + capStatus(mine) + '</span></div>' +
         '<div class="s">' + (mine.riderName || 'راكب') + ' · ' + (mine.fareMode === 'agree' ? 'الأجرة بالاتفاق' : (mine.fare == null ? '—' : C.moneyShort(mine.fare))) + ' · كاش</div>' +
+        (mine.pickupKind === 'rider' && mine.pickupFee ? '<div class="s">أجرة المحطة ' + C.moneyShort(mine.fareBase) + ' + زيادة استلام ' + C.moneyShort(mine.pickupFee) + ' = ' + C.moneyShort(mine.fare) + ' ج.م</div>' : '') +
         (mine.pickupKind === 'rider' && mine.pickup ? '<a class="btn ghost sm mt8" target="_blank" rel="noopener" href="' + mapHref(mine.pickup) + '">افتح موقع الراكب على الخريطة</a>' : '') +
         chatBtn('ابعت للراكب') + trackBlock() +
         (nx ? '<button class="btn accent sm mt8" data-act="' + nx.act + '" data-v="' + mine.id + '">' + nx.label + '</button>' : '') + '</div>';

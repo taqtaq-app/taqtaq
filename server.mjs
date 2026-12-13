@@ -350,6 +350,8 @@ function publicRide(r) {
     /* نقطة الاستلام: موقع الراكب اللي بعته بنفسه، أو الموقف لو طلب من الموقف */
     pickup: r.pickup || null,
     pickupKind: r.pickupKind || 'stand',
+    fareBase: (typeof r.fareBase === 'number') ? r.fareBase : r.fare,
+    pickupFee: r.pickupFee || 0,
     pickupLabel: r.pickupLabel || '',
     etaMin: r.etaMin || null,
     createdAt: r.createdAt,
@@ -643,6 +645,10 @@ async function createCaptain({ name, phone, docType, plate, motor, chassis, zone
 
 const STATION = { lat: 31.192217, lon: 30.0606141 };  /* موقف عوايد ضيف — من لينك جوجل ماب بتاعه */
 
+/* زيادة الاستلام من مكان الراكب: ٥ جنيه ثابتة فوق أجرة المحطة، مهما كانت المسافة.
+   رقم صاحب المشروع، وبيتطبق على السيرفر مش على الشاشة بس. */
+const PICKUP_FEE = 5;
+
 function createRide(input) {
   const kmRaw = (input.km == null || input.km === '') ? null : Number(input.km);
   const km = (kmRaw > 0) ? kmRaw : null;   /* the line flow has no km: the fare is fixed per stop */
@@ -650,6 +656,10 @@ function createRide(input) {
   const fareMode = String(input.fareMode || '') === 'agree' ? 'agree' : '';
   const fare = fareMode ? null : Number(input.fare);
   if (!fareMode && !(fare > 0)) throw new Error('الأجرة مش صح');
+  /* «تعالي موقعي»: زيادة ثابتة فوق أجرة المحطة، والتفكيك بيتحفظ مع المشوار */
+  const riderPickup = input.pickupKind === 'rider' && input.pickup && isFinite(input.pickup.lat) && isFinite(input.pickup.lon);
+  const pickupFee = (riderPickup && !fareMode) ? PICKUP_FEE : 0;
+  const fareTotal = fareMode ? null : (fare + pickupFee);
   const from = String(input.from || '').trim();
   const to = String(input.to || '').trim();
   if (!from || !to) throw new Error('لازم نقطة انطلاق ووصول');
@@ -657,7 +667,10 @@ function createRide(input) {
   const ride = {
     id,
     status: 'requested',
-    from, to, km, fare, fareMode,
+    from, to, km, fareMode,
+    fare: fareTotal,          /* الإجمالي اللي بيتدفع */
+    fareBase: fare,           /* الأجرة المكتوبة للمحطة */
+    pickupFee,                /* زيادة الاستلام، ٠ لو الطلب من الموقف */
     corridor: String(input.corridor || ''),
     stop: String(input.stop || to),
     option: String(input.option || 'normal'),
