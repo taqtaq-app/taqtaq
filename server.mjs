@@ -360,6 +360,33 @@ function publicRide(r) {
   };
 }
 
+/* موقع الراكب اللي بعته هو: الكابتن اللي لسه ما قبلش الطلب بيشوف نقطة تقريبية
+   (حوالي كيلومتر) عشان يعرف المشوار بعيد عنه قد إيه، والنقطة بالظبط بتظهر
+   للكابتن اللي قبل المشوار بس. */
+function approxPoint(p) {
+  const la = Number(p && p.lat), lo = Number(p && p.lon);
+  if (!isFinite(la) || !isFinite(lo)) return null;
+  return { lat: Math.round(la * 100) / 100, lon: Math.round(lo * 100) / 100 };
+}
+function captainPayload(r, capId) {
+  const out = publicRide(r);
+  if (r.pickupKind === 'rider' && r.pickup) {
+    const mine = !!(r.captainId && r.captainId === capId);
+    out.pickupExact = mine;
+    if (!mine) out.pickup = approxPoint(r.pickup);
+  }
+  return out;
+}
+function broadcastCaptains(event, ride) {
+  for (const c of [...clients]) {
+    if (c.role !== 'captain' || !c.captainId) continue;
+    if (!sameCorridor(c, ride.corridor)) continue;
+    const cap = db.captains[c.captainId];
+    if (cap && cap.online === false) continue;
+    sseSend(c, event, captainPayload(ride, c.captainId));
+  }
+}
+
 function applyCapLoc(ride, b) {
   // الكابتن ممكن يبعت lat/lon فاضية لو مفيش GPS — منحسبش مسافة من (0,0)
   if (!b || b.lat == null || b.lon == null) return;
@@ -695,7 +722,7 @@ function createRide(input) {
   db.rides[id] = ride;
   save();
   deliverToConnected(ride);
-  broadcast('ride.created', publicRide(ride), (c) => sameCorridor(c, ride.corridor) && !(db.captains[c.captainId] && db.captains[c.captainId].online === false));
+  broadcastCaptains('ride.created', ride);
   pushRideToCaptains(ride);   /* نفس الحدث على موبايل الكابتن وهو مقفول — مش بيغيّر التوزيع */
   return ride;
 }
@@ -872,12 +899,17 @@ function setStatus(ride, status, by, captainId) {
   ride.status = status;
   ride.updatedAt = now();
   if (status === 'accepted') ride.acceptedAt = now();
-  if (['completed', 'cancelled', 'expired'].includes(status)) { ride.endedAt = now(); liveClear(ride); }
+  if (['completed', 'cancelled', 'expired'].includes(status)) {
+    ride.endedAt = now();
+    liveClear(ride);
+    /* نقطة الاستلام بالظبط مالهاش لازمة بعد ما المشوار يخلص أو يتلغي: بتتمسح،
+       وبيفضل منها بس إنه كان استلام من موقع الراكب وزيادته. */
+    if (ride.pickup) { ride.pickup = null; ride.pickupClearedAt = now(); }
+  }
   ride.history.push({ status, at: now(), by });
   save();
-  const pub = publicRide(ride);
-  broadcast('ride.updated', pub, (c) =>
-    c.role === 'captain' || (c.role === 'rider' && c.rideId === ride.id));
+  broadcastCaptains('ride.updated', ride);
+  broadcast('ride.updated', publicRide(ride), (c) => c.role === 'rider' && c.rideId === ride.id);
   return ride;
 }
 
@@ -1649,6 +1681,7 @@ const server = http.createServer(async (req, res) => {
         r.updatedAt = now();
         r.history = Array.isArray(r.history) ? r.history : [];
         r.history.push({ status: 'cancelled', at: now(), by: 'admin' });
+        if (r.pickup) { r.pickup = null; r.pickupClearedAt = now(); }
       } else if (undo && r.voidPrevStatus) {
         r.status = r.voidPrevStatus;
         delete r.voidPrevStatus;
@@ -1726,7 +1759,7 @@ const server = http.createServer(async (req, res) => {
         const openRides = (capMe.online === false) ? [] : Object.values(db.rides)
           .filter((r) => r.status === 'requested' && (!c.corridor || !r.corridor || r.corridor === c.corridor));
         openRides.forEach((r) => markDelivered(r, capMe.id));
-        const open = openRides.map(publicRide);
+        const open = openRides.map((r) => captainPayload(r, capMe.id));
         const mineRide = Object.values(db.rides)
           .find((r) => r.captainId === capMe.id && ['accepted', 'arrived', 'started'].includes(r.status));
         sseSend(c, 'snapshot', { open, mine: mineRide ? publicRide(mineRide) : null, me: capMe.id });

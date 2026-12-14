@@ -5043,11 +5043,12 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       var secs = Math.max(0, Math.round((Date.now() - Date.parse(r.createdAt)) / 1000));
       return '<div class="reqcard"><div class="rq-top"><span class="rq-t">' + r.to + '</span><span class="rq-cd">' + secs + ' ث</span></div>' +
         ((r.pickupKind === 'rider' && r.pickup && S2.lat != null && S2.lon != null)
-          ? '<div class="s" style="font-weight:800">على بعد ' + fmtDist(C.haversine({ lat: S2.lat, lon: S2.lon }, { lat: r.pickup.lat, lon: r.pickup.lon })) + ' منك</div>'
+          ? '<div class="s" style="font-weight:800">على بعد ' + (r.pickupExact === false ? '~' : '') + fmtDist(C.haversine({ lat: S2.lat, lon: S2.lon }, { lat: r.pickup.lat, lon: r.pickup.lon })) + ' منك</div>'
           : '') +
         '<div class="s">' + (r.pickupKind === 'rider' ? 'الراكب مستنيك في <b>موقع على الخريطة</b>' : 'من ' + r.from) + ' · ' + corrName(r.corridor) + ' · ' + (r.fareMode === 'agree' ? 'الأجرة بالاتفاق' : (r.fare == null ? '—' : C.moneyShort(r.fare))) + ' · ' + (r.riderName || 'راكب') + '</div>' +
         (r.pickupKind === 'rider' && r.pickupFee ? '<div class="s">أجرة المحطة ' + C.moneyShort(r.fareBase) + ' + زيادة استلام ' + C.moneyShort(r.pickupFee) + ' = ' + C.moneyShort(r.fare) + '</div>' : '') +
-        (r.pickupKind === 'rider' && r.pickup ? '<a class="btn ghost sm mt8" target="_blank" rel="noopener" href="' + mapHref(r.pickup) + '">افتح موقع الراكب على الخريطة</a>' : '') +
+        (r.pickupKind === 'rider' && r.pickupExact ? '<a class="btn ghost sm mt8" target="_blank" rel="noopener" href="' + mapHref(r.pickup) + '">افتح موقع الراكب على الخريطة</a>' : '') +
+        (r.pickupKind === 'rider' && !r.pickupExact ? '<div class="s">موقع الراكب بالظبط هيظهرلك بعد ما تقبل المشوار.</div>' : '') +
         '<button class="btn accent sm mt8" data-act="capAcc" data-v="' + r.id + '">اقبل المشوار</button>' +
         '<button class="btn ghost sm mt8" data-act="capUnable" data-v="' + r.id + '">مش قادر أرد</button></div>';
     }).join('') : '<div class="empty">' + (S2.online === false
