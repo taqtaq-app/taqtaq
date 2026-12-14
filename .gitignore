@@ -4,3 +4,17 @@ data/*
 *.log
 cdp*.mjs
 fly.toml
+
+# مفاتيح التوقيع والملفات اللي بتتولد منها: الريبو ده عام، ومفيش حاجة منها تتدفع
+*.jks
+*.keystore
+*.apk
+*.aab
+*.p12
+*.pem
+*.key
+*.password
+*.pw
+taqtaq-upload.keystore*
+keystore.properties
+signing.properties

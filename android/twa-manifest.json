@@ -11,7 +11,7 @@
   "navigationDividerColor": "#0E6B63",
   "navigationDividerColorDark": "#0A4F49",
   "backgroundColor": "#0E6B63",
-  "enableNotifications": false,
+  "enableNotifications": true,
   "startUrl": "/?src=app",
   "iconUrl": "https://taqtaq.onrender.com/icon-512.png",
   "maskableIconUrl": "https://taqtaq.onrender.com/icon-maskable-512.png",
@@ -21,7 +21,7 @@
     "alias": "taqtaq"
   },
   "appVersionName": "1.0.0",
-  "appVersionCode": 1,
+  "appVersionCode": 3,
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
   "webManifestUrl": "https://taqtaq.onrender.com/manifest.webmanifest",
