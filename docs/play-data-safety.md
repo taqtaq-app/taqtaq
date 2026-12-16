@@ -13,8 +13,10 @@ Fill this form exactly as below. It must agree with /privacy and with the in-app
 
 ### 2. Personal info → Phone number
 - Collected: YES · Shared: NO · Required
-- Purpose: App functionality (a call button between the rider and the captain after the trip is accepted)
-- Note: it is shown to the other side only after the captain accepts.
+- Purpose: App functionality (a call button and a WhatsApp button between the rider and the captain once the trip is accepted)
+- Shown to: the other party of that one trip, inside the app only, and only after the captain accepts. Before the accept no number is shown to anyone. When the trip ends or is cancelled the number stops being shown in the app.
+- Shared = NO because nothing is sent to a third-party company by us. If the user taps the call or WhatsApp button, that opens their own phone dialer or WhatsApp and the number then goes to that app under its own policy. That is the user's own choice and is described in the privacy policy §4.
+- Retained: YES, the rider's number stays on the trip record and the captain's number stays on his account record after the trip ends; they are removed when that person asks for their account and data to be deleted (privacy policy §7 and §8.1). Do not answer "deleted after the trip" — that would be false.
 
 ### 3. Photos → Photos
 - Collected: YES · Shared: NO · Required (captains only, at signup)
@@ -54,7 +56,7 @@ Fill this form exactly as below. It must agree with /privacy and with the in-app
 |---|---|
 | Name, mobile, stops, fare, times (rider) | Personal info: Name, Phone; App activity: Other actions |
 | Name, mobile, plate, ID photo, plate photo (captain) | Personal info: Name, Phone; Photos: Photos |
-| Riders see the captain's name and plate; phone after accept. Captains see the rider's name and phone after accept | Shared: NO (shown only inside the app to the other side of the trip) |
+| Riders see the captain's name and plate, and his number after accept; captains see the rider's name, stop and number after accept. Numbers stop showing when the trip ends but stay in the records | Shared: NO (shown only inside the app, to the other side of that trip, after accept; call/WhatsApp opens on the user's own phone) |
 | Coordinates go to OpenStreetMap for the map and route | Location: collected + shared with a service provider |
 | Photos deleted on rejection, closure or request; trip records kept | Deletion: YES, with the same wording |
 | No ads, no selling, no analytics | No advertising or analytics data types ticked |

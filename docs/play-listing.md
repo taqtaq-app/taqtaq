@@ -40,7 +40,7 @@ Maps & Navigation (alternative: Travel & Local). Recommended: Maps & Navigation.
 
 ## Content rating questionnaire (answers)
 - Violence, sexuality, profanity, drugs, gambling, horror: NO to all
-- User-generated content or user-to-user communication: NO (no chat, no posts; only a phone call button)
+- User-generated content or user-to-user communication: NO (no public posts; the trip has a private in-app chat and a call/WhatsApp button between the two people on that trip)
 - Shares the user's location with other users: NO (the map points are the rider's own trip; other users do not see the device location)
 - Allows users to share personal info: YES (the rider's name and phone reach the captain after the accept, and the reverse) → the questionnaire will land on "Users can interact / share info" and produce Teen; answer honestly, this is the expected outcome.
 - Digital purchases: NO · Ads: NO · In-app purchases: NO
@@ -61,6 +61,7 @@ Maps & Navigation (alternative: Travel & Local). Recommended: Maps & Navigation.
 - Listing says cash only, no commission, no subscription → true today; no payment code exists.
 - Listing says the app does not run in the background and an unseen request expires in 3 minutes → true; RELIABILITY.md records the same.
 - Listing says name/phone are seen by the other side after accept → matches policy §4 and the consent text.
+- Reviewer note on phone numbers: after the captain accepts, the rider sees the captain's number and the captain sees the rider's number, with a call button and a WhatsApp button. Before acceptance no number is shown. Numbers stay in the trip records and are removed on an account/data deletion request, as the privacy policy states in §4, §7 and §8.1.
 - The app has no rider accounts (a rider types a name and phone per trip) and captain accounts exist only for drivers who sign up and are approved. The listing must not promise rider sign-up, tracking or online payment.
 - Push notifications exist for captains only, and only after the captain taps «شغّل الإشعارات» on his own screen. The listing does not promise notifications to riders.
 - Account deletion: the captain can delete his account from his own screen, and anyone can request deletion without signing in at https://taqtaq.onrender.com/delete-account. The same link goes in the Data deletion field in Play Console.
