@@ -3541,6 +3541,23 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     var n = (S.chat && S.chat.unread) ? ' · ' + S.chat.unread : '';
     return '<button class="btn accent sm mt8" data-act="openChat">' + label + n + '</button>';
   }
+  /* رقم التليفون بيظهر للطرف التاني بعد ما الكابتن يقبل المشوار بس، زي صفحة الخصوصية.
+     الزرار بيفتح الاتصال أو واتساب على نفس الرقم. */
+  function waNum(p) {
+    var d = String(p || '').replace(/[^0-9]/g, '');
+    if (d.indexOf('00') === 0) d = d.slice(2);
+    if (d.indexOf('0') === 0) d = '20' + d.slice(1);
+    return d;
+  }
+  function callRow(who, phone) {
+    if (!phone) return '';
+    var w = waNum(phone);
+    return '<div class="cc-sub" style="font-weight:800;direction:ltr;text-align:left">' + sgEsc(phone) + '</div>' +
+      '<div class="row2 mt8">' +
+      '<a class="btn accent" href="tel:' + sgEsc(String(phone).replace(/[^0-9+]/g, '')) + '">اتصل ب' + sgEsc(who) + '</a>' +
+      '<a class="btn ghost" href="https://wa.me/' + w + '" target="_blank" rel="noopener">واتساب</a>' +
+      '</div>';
+  }
   function tripChatSheet() {
     var c = S.chat || {};
     var t = tripRideId();
@@ -4281,6 +4298,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
             : r.status === 'started' ? 'المشوار بدأ — إنت في السكة'
             : (r.eta ? 'واصلك في حدود ' + r.eta + ' دقيقة' : 'الكابتن في السكة ناحيتك')) + '</div>' +
           (r.fareMode === 'agree' ? '<div class="cc-sub">الأجرة بالاتفاق مع الراكب</div>' : (r.fare == null ? '' : '<div class="cc-sub">الأجرة ' + C.moneyShort(r.fare) + ' كاش</div>')) +
+          (['accepted', 'arrived', 'started'].indexOf(r.status) >= 0 && r.captain && r.captain.phone ? callRow('الكابتن', r.captain.phone) : '') +
           (['accepted', 'arrived', 'started'].indexOf(r.status) >= 0 ? chatBtn('ابعت للكابتن') : '') + '</div>'
         : (r.status === 'requested' && r.online === 0
           ? '<div class="note mt8" style="font-weight:800">مفيش كابتن على الخط دلوقتي. طلبك متسجل، وأول ما كابتن يفتح شاشة الكابتن على الخط ده هيشوفه على طول.</div>'
@@ -5061,6 +5079,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         '<div class="s">' + (mine.riderName || 'راكب') + ' · ' + (mine.fareMode === 'agree' ? 'الأجرة بالاتفاق' : (mine.fare == null ? '—' : C.moneyShort(mine.fare))) + ' · كاش</div>' +
         (mine.pickupKind === 'rider' && mine.pickupFee ? '<div class="s">أجرة المحطة ' + C.moneyShort(mine.fareBase) + ' + زيادة استلام ' + C.moneyShort(mine.pickupFee) + ' = ' + C.moneyShort(mine.fare) + '</div>' : '') +
         (mine.pickupKind === 'rider' && mine.pickup ? '<a class="btn ghost sm mt8" target="_blank" rel="noopener" href="' + mapHref(mine.pickup) + '">افتح موقع الراكب على الخريطة</a>' : '') +
+        (mine.riderPhone ? callRow('الراكب', mine.riderPhone) : '') +
         chatBtn('ابعت للراكب') + trackBlock() +
         (nx ? '<button class="btn accent sm mt8" data-act="' + nx.act + '" data-v="' + mine.id + '">' + nx.label + '</button>' : '') + '</div>';
     }

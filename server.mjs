@@ -318,7 +318,7 @@ function onlineCaptains(corridor) {
 function notifyWaiting() {
   for (const r of Object.values(db.rides)) {
     if (r.status !== 'requested') continue;
-    broadcast('ride.updated', publicRide(r), (c) => c.role === 'rider' && c.rideId === r.id);
+    broadcast('ride.updated', riderPayload(r), (c) => c.role === 'rider' && c.rideId === r.id);
   }
 }
 
@@ -374,6 +374,18 @@ function captainPayload(r, capId) {
     const mine = !!(r.captainId && r.captainId === capId);
     out.pickupExact = mine;
     if (!mine) out.pickup = approxPoint(r.pickup);
+  }
+  /* رقم الراكب: للكابتن اللي قبل المشوار بس، وبعد القبول */
+  if (liveOn(r) && r.captainId && r.captainId === capId) out.riderPhone = r.riderPhone || '';
+  return out;
+}
+/* نفس المشوار من ناحية الراكب: رقم الكابتن بيظهر بعد القبول بس.
+   الأرقام بتتقفل أول ما المشوار يخلص أو يتلغي. */
+function riderPayload(r) {
+  const out = publicRide(r);
+  if (liveOn(r) && r.captainId && db.captains[r.captainId]) {
+    const ph = db.captains[r.captainId].phone || '';
+    if (out.captain && ph) out.captain = Object.assign({}, out.captain, { phone: ph });
   }
   return out;
 }
@@ -909,7 +921,7 @@ function setStatus(ride, status, by, captainId) {
   ride.history.push({ status, at: now(), by });
   save();
   broadcastCaptains('ride.updated', ride);
-  broadcast('ride.updated', publicRide(ride), (c) => c.role === 'rider' && c.rideId === ride.id);
+  broadcast('ride.updated', riderPayload(ride), (c) => c.role === 'rider' && c.rideId === ride.id);
   return ride;
 }
 
@@ -1610,7 +1622,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/rides' && req.method === 'POST') {
       const ride = createRide(await body(req));
       await flush();
-      return json(res, 201, { ride: publicRide(ride), riderToken: ride.riderToken });
+      return json(res, 201, { ride: riderPayload(ride), riderToken: ride.riderToken });
     }
 
     const m = p.match(/^\/api\/rides\/([^/]+)(?:\/(accept|status|cancel))?$/);
@@ -1624,7 +1636,8 @@ const server = http.createServer(async (req, res) => {
         const isRider = !!t && t === ride.riderToken;
         const isCaptain = !!t && !!ride.captainId && db.captains[ride.captainId]?.token === t;
         if (!isRider && !isCaptain && !adminFrom(req, url)) return json(res, 403, { error: 'مش مصرح' });
-        return json(res, 200, { ride: publicRide(ride) });
+        if (isCaptain && !isRider) return json(res, 200, { ride: captainPayload(ride, ride.captainId) });
+        return json(res, 200, { ride: isRider ? riderPayload(ride) : publicRide(ride) });
       }
 
       const b = req.method === 'POST' ? await body(req) : {};
@@ -1638,7 +1651,7 @@ const server = http.createServer(async (req, res) => {
         applyCapLoc(ride, b);
         setStatus(ride, 'accepted', 'captain', captain.id);
         await flush();
-        return json(res, 200, { ride: publicRide(ride) });
+        return json(res, 200, { ride: captainPayload(ride, captain.id) });
       }
 
       if (action === 'status') {
@@ -1647,7 +1660,7 @@ const server = http.createServer(async (req, res) => {
         applyCapLoc(ride, b);
         setStatus(ride, String(b.status || ''), 'captain', captain.id);
         await flush();
-        return json(res, 200, { ride: publicRide(ride) });
+        return json(res, 200, { ride: captainPayload(ride, captain.id) });
       }
 
       if (action === 'cancel') {
@@ -1762,9 +1775,9 @@ const server = http.createServer(async (req, res) => {
         const open = openRides.map((r) => captainPayload(r, capMe.id));
         const mineRide = Object.values(db.rides)
           .find((r) => r.captainId === capMe.id && ['accepted', 'arrived', 'started'].includes(r.status));
-        sseSend(c, 'snapshot', { open, mine: mineRide ? publicRide(mineRide) : null, me: capMe.id });
+        sseSend(c, 'snapshot', { open, mine: mineRide ? captainPayload(mineRide, capMe.id) : null, me: capMe.id });
       } else if (rideId && db.rides[rideId]) {
-        sseSend(c, 'snapshot', { ride: publicRide(db.rides[rideId]) });
+        sseSend(c, 'snapshot', { ride: riderPayload(db.rides[rideId]) });
       }
       const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch { } }, 20000);
       req.on('close', () => {
