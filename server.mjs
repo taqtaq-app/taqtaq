@@ -1833,7 +1833,7 @@ const server = http.createServer(async (req, res) => {
         : full.endsWith('.css') ? 'text/css; charset=utf-8'
         : full.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'application/octet-stream';
       /* ملفات المكتبات الثابتة (الخرايط) بتتحفظ في المتصفح سنة، عشان الفتح التاني ما يحملهاش تاني */
-      const vendor = p.indexOf('/vendor/') === 0;
+      const vendor = p.indexOf('/vendor/') === 0 || p.indexOf('/img/') === 0;
       res.writeHead(200, { 'content-type': type, 'cache-control': vendor ? 'public, max-age=31536000, immutable' : 'no-store' });
       return fs.createReadStream(full).pipe(res);
     }
