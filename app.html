@@ -1290,14 +1290,16 @@ filter:saturate(.42) brightness(.62) contrast(1.1);transition:opacity .3s ease}
 @media (prefers-reduced-motion:reduce){.fx .hdrArt .kb{animation:none;transform:scale(1.07)}}
 .fx .hdr.hero>.brandrow,.fx .hdr.hero>h1,.fx .hdr.hero>p,.fx .hdr.hero>.standbar{position:relative;z-index:2}
 .fx .hdr .bname,.fx .hdr .latin{text-shadow:0 1px 7px rgba(0,0,0,.5)}
-.emptyart{width:186px;max-width:66%;margin:2px auto 10px;display:block;opacity:.95;position:relative}
-.emptyart svg{width:100%;height:auto;display:block}
-.emptyart .ep{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:22px;
-filter:saturate(.82) brightness(1.12) contrast(.93);
--webkit-mask-image:radial-gradient(128% 128% at 50% 46%,#000 44%,rgba(0,0,0,.6) 74%,rgba(0,0,0,0) 100%);
-mask-image:radial-gradient(128% 128% at 50% 46%,#000 44%,rgba(0,0,0,.6) 74%,rgba(0,0,0,0) 100%)}
-.emptyart .ep.off{display:none}
-@media (prefers-reduced-data:reduce){.emptyart .ep{display:none}}
+.ebanner{position:relative;margin:-16px -16px 12px;height:40vh;max-height:336px;min-height:200px;overflow:hidden;background:#FBF4E9}
+.ebanner .eb-draw{position:absolute;left:50%;top:50%;width:186px;max-width:66%;transform:translate(-50%,-50%)}
+.ebanner .eb-draw svg{width:100%;height:auto;display:block}
+.ebanner .ep{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:50% 44%;
+-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,0) 30%,#000 40%,#000 60%,rgba(0,0,0,0) 70%),linear-gradient(180deg,rgba(0,0,0,0) 8%,#000 20%,#000 68%,rgba(0,0,0,0) 84%);
+-webkit-mask-composite:source-in;
+mask-image:linear-gradient(90deg,rgba(0,0,0,0) 30%,#000 40%,#000 60%,rgba(0,0,0,0) 70%),linear-gradient(180deg,rgba(0,0,0,0) 8%,#000 20%,#000 68%,rgba(0,0,0,0) 84%);
+mask-composite:intersect}
+.ebanner .ep.off{display:none}
+@media (prefers-reduced-data:reduce){.ebanner .ep{display:none}}
 .fx .hdrStrip{position:absolute;left:0;right:0;bottom:21px;height:3px;z-index:2;border-radius:3px;opacity:.9;
 background:linear-gradient(90deg,rgba(245,176,46,0),#F5B02E 22%,#FFE6AE 50%,#F5B02E 78%,rgba(245,176,46,0));
 background-size:220% 100%;animation:hdrStrip 6.5s linear infinite}
@@ -4056,10 +4058,12 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
      الزرار الأساسي بيفضل أعلى حاجة في الشاشة. مفيش حركة هنا، فمفيش حاجة تتحرك مع reduce-motion. */
   var EMPTY_ART = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 150" style="width:100%;height:auto;display:block"> <ellipse cx="126" cy="120" rx="88" ry="11" fill="#F5B02E" opacity=".16"/> <ellipse cx="126" cy="120" rx="52" ry="7" fill="#F5B02E" opacity=".12"/> <g stroke="#0E6B63" stroke-opacity=".16" stroke-width="2" stroke-linecap="round"> <line x1="30" y1="130" x2="62" y2="130"/> <line x1="74" y1="130" x2="96" y2="130"/> <line x1="166" y1="130" x2="196" y2="130"/> </g> <polygon points="150,94 214,78 214,112 150,102" fill="#F5B02E" opacity=".14"/> <g fill="none" stroke="#0E6B63" stroke-opacity=".42" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"> <path d="M50 78 Q54 62 72 60 L120 60 Q136 62 140 76 L146 100 L146 108 Q146 112 140 112 L56 112 Q50 112 50 106 Z"/> <path d="M50 78 L146 76"/> <path d="M112 78 L140 76"/> <circle cx="72" cy="114" r="13"/> <circle cx="130" cy="115" r="11"/> <rect x="60" y="78" width="44" height="20" rx="6" stroke-opacity=".3"/> </g> <g fill="none" stroke="#0E6B63" stroke-opacity=".26" stroke-width="2"> <circle cx="72" cy="114" r="5"/> <circle cx="130" cy="115" r="4.5"/> <path d="M104 60 L104 70"/> </g> <circle cx="146" cy="92" r="4.5" fill="#F5B02E" opacity=".85"/> <g fill="#F5B02E" opacity=".3"> <circle cx="186" cy="66" r="2"/> <circle cx="200" cy="96" r="1.6"/> <circle cx="168" cy="54" r="1.4"/> </g> </svg>';
   function emptyArt() {
-    /* نفس مكان الرسمة بالظبط: الصورة فوقها، والرسمة تحتها كخطة بديلة لو الصورة ماحملتش
-       أو التليفون طالب بيانات أقل. مفيش حاجة فوق الصورة. */
-    return '<div class="emptyart" aria-hidden="true">' + EMPTY_ART +
-      '<img class="ep" src="/img/hero-tuktuk-sq.webp" alt="" decoding="async" onerror="this.classList.add(&quot;off&quot;)">' +
+    /* بانر بعرض الشاشة في أول الشاشة الفاضية، بنفس صورة الشريط ومقصوص على نفس الجزء:
+       الكشافين وقدّام التكتك. الرسمة اللي تحته هي الخطة البديلة لو الصورة ماحملتش
+       أو التليفون طالب بيانات أقل. مفيش حاجة مكتوبة فوق الصورة. */
+    return '<div class="ebanner" aria-hidden="true">' +
+      '<div class="eb-draw">' + EMPTY_ART + '</div>' +
+      '<img class="ep" src="/img/empty-tuktuk.webp" alt="" decoding="async" onerror="this.classList.add(&quot;off&quot;)">' +
       '</div>';
   }
   function fxNote(short) {
