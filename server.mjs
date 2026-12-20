@@ -1814,6 +1814,15 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    /* صفحة تحميل نسخة الأندرويد (APK) — مسار عام، من غير أي إعلان */
+    if (p === '/download' || p === '/download.html') {
+      const dlf = path.join(PUBLIC_DIR, 'download.html');
+      if (fs.existsSync(dlf)) {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+        return fs.createReadStream(dlf).pipe(res);
+      }
+    }
+
     if (p === '/terms' || p === '/terms.html') {
       const tf = path.join(PUBLIC_DIR, 'terms.html');
       if (fs.existsSync(tf)) {
@@ -1831,10 +1840,12 @@ const server = http.createServer(async (req, res) => {
         : full.endsWith('.png') ? 'image/png'
         : full.endsWith('.html') ? 'text/html; charset=utf-8'
         : full.endsWith('.css') ? 'text/css; charset=utf-8'
+        : full.endsWith('.apk') ? 'application/vnd.android.package-archive'
         : full.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'application/octet-stream';
       /* ملفات المكتبات الثابتة (الخرايط) بتتحفظ في المتصفح سنة، عشان الفتح التاني ما يحملهاش تاني */
       const vendor = p.indexOf('/vendor/') === 0 || p.indexOf('/img/') === 0;
-      res.writeHead(200, { 'content-type': type, 'cache-control': vendor ? 'public, max-age=31536000, immutable' : 'no-store' });
+      const extra = full.endsWith('.apk') ? { 'content-disposition': 'attachment; filename="' + path.basename(full) + '"' } : {};
+      res.writeHead(200, Object.assign({ 'content-type': type, 'cache-control': vendor ? 'public, max-age=31536000, immutable' : 'no-store' }, extra));
       return fs.createReadStream(full).pipe(res);
     }
 
