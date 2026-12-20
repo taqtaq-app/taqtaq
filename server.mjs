@@ -482,6 +482,31 @@ function sysFrom(req, url, b) {
 }
 function adminOk(req, url, b) { return !!adminFrom(req, url, b); }
 
+/* ---------- ملفات التحميل (APK) ----------
+   الملف نفسه مش في الريبو (الريبو عام، وأي ملف فيه بيبقى متاح من GitHub).
+   بنخزنه في قاعدة البيانات ونخدمه من /dl/<name>، والصفحة /download بتشاور عليه. */
+async function putAsset(name, buf, sha) {
+  if (pool) {
+    await pool.query('create table if not exists taqtaq_asset (name text primary key, data text not null, sha256 text, size int, created_at timestamptz not null default now())');
+    await pool.query('insert into taqtaq_asset (name, data, sha256, size) values ($1,$2,$3,$4) on conflict (name) do update set data = excluded.data, sha256 = excluded.sha256, size = excluded.size, created_at = now()', [name, buf.toString('base64'), sha, buf.length]);
+    return;
+  }
+  const dir = path.join(DATA_DIR, 'assets');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, name), buf);
+}
+
+async function getAsset(name) {
+  if (pool) {
+    const r = await pool.query('select data, sha256 from taqtaq_asset where name = $1', [name]);
+    if (!r.rows.length) return null;
+    return { buf: Buffer.from(r.rows[0].data, 'base64'), sha256: r.rows[0].sha256 };
+  }
+  const f = path.join(DATA_DIR, 'assets', name);
+  if (!fs.existsSync(f)) return null;
+  return { buf: fs.readFileSync(f), sha256: null };
+}
+
 /* ---------- تكتك صاحب المشروع ----------
    صاحب المشروع عنده تكتك. بدل ما يعمل حساب كابتن تاني على نفس التليفون
    (وده كان بيقلب سجل مشاويره ومحفظته على الكابتن)، سجل التكتك بيبقى مربوط
@@ -981,6 +1006,21 @@ const server = http.createServer(async (req, res) => {
       const v = db.settings.offerLeft;
       return json(res, 200, { ok: true, left: (typeof v === 'number') ? v : null });
     }
+    /* رفع ملف التحميل: صاحب المشروع بس */
+    if (p === '/api/admin/apk' && req.method === 'POST') {
+      const b = await body(req);
+      if (!adminOk(req, url, b)) return json(res, 401, { error: 'مش مصرح' });
+      const name = String((b && b.name) || '').replace(/[^a-zA-Z0-9._-]/g, '');
+      if (!/\.apk$/.test(name)) return json(res, 400, { error: 'اسم الملف لازم ينتهي بـ .apk' });
+      const data = String((b && b.data) || '');
+      if (!data) return json(res, 400, { error: 'مفيش ملف' });
+      const buf = Buffer.from(data, 'base64');
+      if (buf.length < 1000) return json(res, 400, { error: 'الملف صغير أو مش صالح' });
+      const sha = crypto.createHash('sha256').update(buf).digest('hex');
+      await putAsset(name, buf, sha);
+      return json(res, 200, { ok: true, name, size: buf.length, sha256: sha });
+    }
+
     if (p === '/api/health') return json(res, 200, { ok: true, at: now(), store: pool ? 'postgres' : 'file', rides: Object.keys(db.rides).length, captains: Object.keys(db.captains).length, build: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7) || 'dev' });
 
     /* عدد الكباتن المستنيين موافقة: رقم بس، من غير أي اسم أو رقم أو صورة.
@@ -1812,6 +1852,21 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
         return fs.createReadStream(pf).pipe(res);
       }
+    }
+
+    /* خدمة ملف التحميل من قاعدة البيانات (مش من الريبو) */
+    if (p.indexOf('/dl/') === 0) {
+      const name = p.slice(4).replace(/[^a-zA-Z0-9._-]/g, '');
+      if (!name) return json(res, 404, { error: 'not found' });
+      const a = await getAsset(name);
+      if (!a) return json(res, 404, { error: 'not found' });
+      res.writeHead(200, {
+        'content-type': 'application/vnd.android.package-archive',
+        'content-length': String(a.buf.length),
+        'content-disposition': 'attachment; filename="' + name + '"',
+        'cache-control': 'no-store',
+      });
+      return res.end(a.buf);
     }
 
     /* صفحة تحميل نسخة الأندرويد (APK) — مسار عام، من غير أي إعلان */
