@@ -9,6 +9,8 @@ fly.toml
 *.jks
 *.keystore
 *.apk
+# نسخة التحميل العامة بتاعة الموقع مسموح بيها، غير كده مفيش APK في الريبو
+!public/dl/*.apk
 *.aab
 *.p12
 *.pem
