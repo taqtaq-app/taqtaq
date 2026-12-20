@@ -1856,8 +1856,9 @@ const server = http.createServer(async (req, res) => {
 
     /* خدمة ملف التحميل من قاعدة البيانات (مش من الريبو) */
     if (p.indexOf('/dl/') === 0) {
-      const name = p.slice(4).replace(/[^a-zA-Z0-9._-]/g, '');
-      if (!name) return json(res, 404, { error: 'not found' });
+      const raw = p.slice(4);
+      const name = raw.replace(/[^a-zA-Z0-9._-]/g, '');
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.apk$/.test(raw)) return json(res, 404, { error: 'not found' });
       const a = await getAsset(name);
       if (!a) return json(res, 404, { error: 'not found' });
       res.writeHead(200, {
