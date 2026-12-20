@@ -6858,7 +6858,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     try { lineAudit(); } catch (e) { console.error('[طق طق] فحص المواقف وقع: ' + e.message); }
     try { window.__TT.lineAudit = lineAudit; } catch (e) { }
     /* الـ service worker بيتسجل على طول، بس إذن الإشعارات مش بيتطلب غير لما الكابتن يدوس بنفسه */
-    try { if (navigator.serviceWorker && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(function () { }); } catch (e) { }
+    try { if (navigator.serviceWorker && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(function () { }); } catch (e) { }
     var pushRide = (location.search.match(/[?&]ride=([^&]+)/) || [])[1];
     if (pushRide) S.capS.pushRide = decodeURIComponent(pushRide);
     if (/[?&]captain=1/.test(location.search) || /^#captain/.test(location.hash)) {

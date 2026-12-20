@@ -1,9 +1,82 @@
+/* طق طق — service worker.
+   شغلته اتنين:
+   1) الإشعارات (تحت زي ما هي): يستقبل الطلب وهو شغال في الخلفية ويعرض إشعار.
+   2) الكاش: التطبيق كله ملف واحد كبير (حوالي 950 كيلو)، فمن غير كاش كل فتحة
+      بتنزّله من الأول — على نت ضعيف ده معناه ثواني طويلة قبل أي حاجة تظهر.
+      بنحفظ الصفحة والأصول في الكاش، والفتحة الجديدة بتفتح من الكاش فورًا
+      والنسخة الجديدة بتتحمّل في الخلفية وتظهر في الفتحة اللي بعدها. */
+
+const SHELL_CACHE = 'ttq-shell-v1';
+const SHELL_FILES = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 /* طق طق — service worker للإشعارات.
    شغله الوحيد: يستقبل الطلب من السيرفر وهو شغال في الخلفية ويعرض إشعار،
    ولما الكابتن يدوس عليه يفتح شاشة الكابتن. مفيش كاش ولا تخزين صفحات. */
 
-self.addEventListener('install', function () { self.skipWaiting(); });
-self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
+self.addEventListener('install', function (e) {
+  /* بنجهّز الصفحة في الكاش وقت التثبيت. لو أي ملف فشل، التثبيت بيكمل عادي:
+     الكاش مكسب مش شرط. */
+  e.waitUntil(
+    caches.open(SHELL_CACHE)
+      .then(function (c) { return Promise.all(SHELL_FILES.map(function (u) { return c.add(new Request(u, { cache: 'reload' })).catch(function () { }); })); })
+      .catch(function () { })
+      .then(function () { return self.skipWaiting(); })
+  );
+});
+self.addEventListener('activate', function (e) {
+  e.waitUntil(
+    caches.keys()
+      .then(function (keys) { return Promise.all(keys.map(function (k) { return k === SHELL_CACHE ? null : caches.delete(k); })); })
+      .then(function () { return self.clients.claim(); })
+  );
+});
+
+/* الصفحة نفسها: من الكاش فورًا، وتحديث في الخلفية للفتحة الجاية */
+function shellFromCache(req) {
+  return caches.open(SHELL_CACHE).then(function (c) {
+    return c.match(req, { ignoreSearch: true }).then(function (hit) {
+      const net = fetch(req).then(function (res) {
+        if (res && res.ok) c.put(req, res.clone()).catch(function () { });
+        return res;
+      }).catch(function () { return null; });
+      if (hit) { net.catch(function () { }); return hit; }
+      return net.then(function (res) { return res || caches.match('/'); });
+    });
+  });
+}
+
+/* الأصول الثابتة (صور ومكتبات): من الكاش، وتحديث في الخلفية */
+function assetFromCache(req) {
+  return caches.open(SHELL_CACHE).then(function (c) {
+    return c.match(req).then(function (hit) {
+      if (hit) return hit;
+      return fetch(req).then(function (res) {
+        if (res && res.ok) c.put(req, res.clone()).catch(function () { });
+        return res;
+      });
+    });
+  });
+}
+
+self.addEventListener('fetch', function (e) {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  let url;
+  try { url = new URL(req.url); } catch (err) { return; }
+  if (url.origin !== self.location.origin) return;
+  /* أي حاجة ليها بيانات حيّة أو ملف تحميل: نت دايمًا، مفيش كاش */
+  if (url.pathname.indexOf('/api/') === 0 || url.pathname.indexOf('/dl/') === 0 ||
+      url.pathname.indexOf('/.well-known/') === 0 || url.pathname === '/sw.js' ||
+      url.pathname === '/privacy' || url.pathname === '/terms' || url.pathname === '/download' ||
+      url.pathname === '/delete-account') return;
+  if (req.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
+    e.respondWith(shellFromCache(req));
+    return;
+  }
+  if (url.pathname.indexOf('/img/') === 0 || url.pathname.indexOf('/vendor/') === 0 ||
+      /\.(png|webp|jpg|jpeg|svg|woff2?|css|js)$/.test(url.pathname)) {
+    e.respondWith(assetFromCache(req));
+  }
+});
 
 self.addEventListener('push', function (e) {
   var d = {};
