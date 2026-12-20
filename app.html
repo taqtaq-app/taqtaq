@@ -4607,6 +4607,52 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     '</div>';
   }
 
+  /* رنة الطلب: صوت + اهتزاز لحد ما الكابتن يتصرف.
+     من غيرها الكابتن اللي شاشته مفتوحة ومش بيبص على التليفون بيضيّع الطلب. */
+  var capRingCtx = null, capRingTimer = null, capRingUntil = 0;
+  function capRingArm() {
+    try {
+      if (!capRingCtx) capRingCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (capRingCtx.state === 'suspended') capRingCtx.resume();
+    } catch (e) { }
+  }
+  function capRingStart() {
+    capRingArm();
+    if (!capRingCtx) return;
+    capRingUntil = Date.now() + 20000;
+    var beep = function () {
+      if (Date.now() > capRingUntil) { capRingStop(); return; }
+      try {
+        var t = capRingCtx.currentTime;
+        [0, 0.2, 0.4].forEach(function (off) {
+          var o = capRingCtx.createOscillator(), g = capRingCtx.createGain();
+          o.type = 'sine'; o.frequency.value = 880;
+          g.gain.setValueAtTime(0.0001, t + off);
+          g.gain.exponentialRampToValueAtTime(0.4, t + off + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + off + 0.16);
+          o.connect(g); g.connect(capRingCtx.destination);
+          o.start(t + off); o.stop(t + off + 0.18);
+        });
+      } catch (e) { }
+    };
+    if (capRingTimer) return;
+    beep();
+    capRingTimer = setInterval(beep, 1400);
+    try { if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 200]); } catch (e) { }
+  }
+  function capRingStop() {
+    capRingUntil = 0;
+    if (capRingTimer) { clearInterval(capRingTimer); capRingTimer = null; }
+    try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) { }
+  }
+  /* لو الشاشة رجعت للكابتن أو النت رجع: نفتح الستريم من جديد بدل ما نستنى */
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && S.screen === 'capLive' && S.capS && S.capS.token) captainLive();
+  });
+  window.addEventListener('online', function () {
+    if (S.screen === 'capLive' && S.capS && S.capS.token) captainLive();
+  });
+
   function captainLive() {
     if (esC) { try { esC.close(); } catch (e) { } esC = null; }
     if (!API.on || !S.capS.token) return;
@@ -4618,6 +4664,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       var r = JSON.parse(e.data);
       S.capS.rides = [r].concat((S.capS.rides || []).filter(function (x) { return x.id !== r.id; }));
       capMarkSeen();
+      capRingStart();
       render();
     });
     esC.addEventListener('ride.updated', function (e) {
@@ -4631,6 +4678,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
         return;
       }
       S.capS.rides = (S.capS.rides || []).map(function (x) { return x.id === r.id ? r : x; });
+      if ((S.capS.rides || []).filter(function (x) { return x.status === 'requested'; }).length === 0) capRingStop();
       if (S.capS.mine && S.capS.mine.id === r.id) {
         S.capS.mine = r;
         if (['completed', 'cancelled', 'expired'].indexOf(r.status) >= 0) liveReset();
@@ -4638,6 +4686,13 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
       render();
     });
     esC.addEventListener('chat.msg', function () { chatIncoming(); });
+    /* الستريم وقع (نت اتقطع أو التليفون صحي): نعيد فتحه بدل ما نفضل ساكتين */
+    esC.onerror = function () {
+      if (!esC) return;
+      try { esC.close(); } catch (e) { }
+      esC = null;
+      setTimeout(function () { if (S.screen === 'capLive' && S.capS && S.capS.token) captainLive(); }, 1500);
+    };
   }
   /* «متاح للطلبات»: حالة واحدة على سجل الكابتن على السيرفر.
      الشاشة دي وصفحة تكتك صاحب المشروع بيقروا نفس الحالة ويكتبوها. */
@@ -4658,6 +4713,7 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
     if (!S.capS.token) return;
     apiPost('/api/captain/avail', { token: S.capS.token, online: !!on }).then(function (j) {
       S.capS.online = (j && j.online !== false);
+      if (S.capS.online) capRingArm();
       if (!S.capS.online) { S.capS.rides = []; if (esC) { try { esC.close(); } catch (e) { } esC = null; } }
       else captainLive();
       showToast(S.capS.online ? 'الاستقبال اتفتح — الطلبات هتوصلك' : 'الاستقبال اتقفل — مش هيوصلك طلبات');
