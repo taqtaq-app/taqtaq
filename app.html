@@ -7014,5 +7014,69 @@ window.__TT_FONTS = [{"family": "Cairo", "weight": 700, "name": "Cairo-700-ar.wo
 <script>
 window.__TT.app = window.__TT.mount(document.getElementById('app'));
 </script>
+
+<!-- تحديث التطبيق: من غير متجر، مفيش حاجة بتقول للراكب إن فيه نسخة جديدة.
+     بنسأل السيرفر كل ما التطبيق يفتح (وكمان لما يرجع للشاشة) ولو فيه أحدث
+     بنقوله بزر واحد. مفيش تثبيت صامت. -->
+<script>
+(function () {
+  var KEY = 'ttq.apkCode';
+  var SKIP = 'ttq.apkSkip';
+  var box = null, latest = null;
+  function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, String(v)); } catch (e) { return null; } }
+  function ownCode() {
+    var m = location.search.match(/[?&]v=(\d+)/);
+    return m ? Number(m[1]) : 0;
+  }
+  function hide() { if (box) box.style.display = 'none'; }
+  function show(v) {
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'ttqUpd';
+      box.setAttribute('dir', 'rtl');
+      box.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:#0E6B63;color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.22);font:15px/1.7 -apple-system,"Segoe UI",Tahoma,Arial,sans-serif;display:none';
+      box.innerHTML =
+        '<div style="display:flex;align-items:center;gap:10px">' +
+          '<div style="flex:1;min-width:0">' +
+            '<div style="font-weight:800">فيه نسخة جديدة من طق طق</div>' +
+            '<div id="ttqUpdV" style="font-size:13px;opacity:.9"></div>' +
+          '</div>' +
+          '<button id="ttqUpdGo" style="border:0;border-radius:12px;background:#E14B2C;color:#fff;font-weight:800;font-size:15px;padding:11px 16px;white-space:nowrap">نزّلها</button>' +
+          '<button id="ttqUpdLater" style="border:0;background:transparent;color:#fff;opacity:.8;font-size:13px;padding:8px">بعدين</button>' +
+        '</div>';
+      document.body.appendChild(box);
+      box.querySelector('#ttqUpdGo').addEventListener('click', function () {
+        if (!latest) return;
+        ls(KEY, latest.versionCode);
+        hide();
+        window.location.href = latest.file;
+      });
+      box.querySelector('#ttqUpdLater').addEventListener('click', function () {
+        if (latest) ls(SKIP, latest.versionCode);
+        hide();
+      });
+    }
+    var v = box.querySelector('#ttqUpdV');
+    if (v) v.textContent = 'الإصدار ' + (latest.versionName || '') + ' · ' + Math.round((latest.size || 0) / 1048576 * 10) / 10 + ' ميجابايت';
+    box.style.display = 'block';
+  }
+  function check() {
+    var url = '/api/app-version?t=' + Date.now();
+    fetch(url, { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.versionCode) return;
+      latest = j;
+      var own = ownCode();
+      if (own) ls(KEY, own);
+      var known = Number(ls(KEY) || 0);
+      if (!known) { ls(KEY, j.versionCode); return; }   /* أول مرة على الجهاز: بنعتبره على آخر نسخة */
+      if (j.versionCode > known && j.versionCode !== Number(ls(SKIP) || 0)) show(j);
+    }).catch(function () { });
+  }
+  check();
+  setInterval(check, 30 * 60 * 1000);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') check(); });
+  window.addEventListener('online', check);
+})();
+</script>
 </body>
 </html>

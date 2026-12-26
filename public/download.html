@@ -62,6 +62,27 @@
   <p>لو حبيت تتأكد إن الملف اللي نزل هو اللي عندنا، قارن بصمته (SHA-256):</p>
   <code>13b8af148d137302aa5175c46424eb982fdc94f195e009b9bfc2f8a0f6147c05</code>
 
+  <script>
+  /* الأرقام دي بتتقرا من السيرفر، عشان الصفحة ما تقولش نسخة قديمة بعد ما ننزل جديدة */
+  (function () {
+    fetch('/api/app-version?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.versionCode) return;
+      var mb = Math.round((j.size || 0) / 1048576 * 10) / 10;
+      var sub = document.querySelector('.sub');
+      if (sub && j.versionName) sub.textContent = 'نسخة الأندرويد — الإصدار ' + j.versionName;
+      var rows = document.querySelectorAll('.box .row b');
+      if (rows[0] && j.versionName) rows[0].textContent = j.versionName + ' (بناء ' + j.versionCode + ')';
+      if (rows[1]) rows[1].textContent = mb + ' ميجابايت';
+      var a = document.querySelector('a.dl');
+      if (a && j.file) { a.setAttribute('href', j.file); a.setAttribute('download', j.file.split('/').pop()); }
+      var meta = document.querySelector('.meta');
+      if (meta) meta.textContent = mb + ' ميجابايت · APK';
+      var code = document.querySelector('code');
+      if (code && j.sha256) code.textContent = j.sha256;
+    }).catch(function () { });
+  })();
+  </script>
+
   <div class="foot">
     طق طق — إسكندرية والبحيرة · <a href="/">الموقع</a> · <a href="/privacy">سياسة الخصوصية</a> · <a href="/terms">شروط الاستخدام</a>
   </div>

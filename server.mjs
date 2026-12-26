@@ -496,6 +496,28 @@ async function putAsset(name, buf, sha) {
   fs.writeFileSync(path.join(dir, name), buf);
 }
 
+/* نسخة التطبيق المنشورة: التطبيق بيسأل عليها كل ما يفتح، ولو فيه أحدث بيقوله */
+async function setAppVersion(v) {
+  if (pool) {
+    await pool.query('create table if not exists taqtaq_app_version (id text primary key, version_code int not null, version_name text not null, file_name text not null, size int not null, sha256 text, notes text, updated_at timestamptz not null default now())');
+    await pool.query("insert into taqtaq_app_version (id, version_code, version_name, file_name, size, sha256, notes) values ('apk',$1,$2,$3,$4,$5,$6) on conflict (id) do update set version_code = excluded.version_code, version_name = excluded.version_name, file_name = excluded.file_name, size = excluded.size, sha256 = excluded.sha256, notes = excluded.notes, updated_at = now()", [v.versionCode, v.versionName, v.fileName, v.size, v.sha256 || null, v.notes || null]);
+    return;
+  }
+  db.settings = db.settings || {};
+  db.settings.appVersion = v;
+  save();
+}
+
+async function getAppVersion() {
+  if (pool) {
+    const r = await pool.query("select version_code, version_name, file_name, size, sha256, notes, updated_at from taqtaq_app_version where id = 'apk'");
+    if (!r.rows.length) return null;
+    const x = r.rows[0];
+    return { versionCode: x.version_code, versionName: x.version_name, fileName: x.file_name, size: x.size, sha256: x.sha256, notes: x.notes, updatedAt: x.updated_at };
+  }
+  return (db.settings && db.settings.appVersion) || null;
+}
+
 async function getAsset(name) {
   if (pool) {
     const r = await pool.query('select data, sha256 from taqtaq_asset where name = $1', [name]);
@@ -1018,7 +1040,18 @@ const server = http.createServer(async (req, res) => {
       if (buf.length < 1000) return json(res, 400, { error: 'الملف صغير أو مش صالح' });
       const sha = crypto.createHash('sha256').update(buf).digest('hex');
       await putAsset(name, buf, sha);
-      return json(res, 200, { ok: true, name, size: buf.length, sha256: sha });
+      const vc = Number(b && b.versionCode);
+      if (isFinite(vc) && vc > 0) {
+        await setAppVersion({ versionCode: Math.floor(vc), versionName: String((b && b.versionName) || '').slice(0, 20), fileName: name, size: buf.length, sha256: sha, notes: String((b && b.notes) || '').slice(0, 300) });
+      }
+      return json(res, 200, { ok: true, name, size: buf.length, sha256: sha, versionCode: isFinite(vc) ? Math.floor(vc) : null });
+    }
+
+    /* آخر نسخة أندرويد منشورة — قراية عامة، من غير أي بيانات ناس */
+    if (p === '/api/app-version' && req.method === 'GET') {
+      const v = await getAppVersion();
+      if (!v) return json(res, 200, { ok: true, versionCode: 0 });
+      return json(res, 200, { ok: true, versionCode: v.versionCode, versionName: v.versionName, file: '/dl/' + v.fileName, size: v.size, sha256: v.sha256 || null, notes: v.notes || null });
     }
 
     if (p === '/api/health') return json(res, 200, { ok: true, at: now(), store: pool ? 'postgres' : 'file', rides: Object.keys(db.rides).length, captains: Object.keys(db.captains).length, build: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7) || 'dev' });
