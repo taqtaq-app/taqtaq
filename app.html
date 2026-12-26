@@ -7068,7 +7068,15 @@ window.__TT.app = window.__TT.mount(document.getElementById('app'));
       var own = ownCode();
       if (own) ls(KEY, own);
       var known = Number(ls(KEY) || 0);
-      if (!known) { ls(KEY, j.versionCode); return; }   /* أول مرة على الجهاز: بنعتبره على آخر نسخة */
+      var installed = false;
+      try { installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch (e) { }
+      if (!known) {
+        /* متصفح عادي: مفيش تطبيق متثبت، مفيش داعي نقول له «فيه تحديث» */
+        if (!installed) { ls(KEY, j.versionCode); return; }
+        /* جوه التطبيق المتثبت ومش عارفين نسخته: نقوله مرة واحدة على آخر نسخة */
+        show(j);
+        return;
+      }
       if (j.versionCode > known && j.versionCode !== Number(ls(SKIP) || 0)) show(j);
     }).catch(function () { });
   }
